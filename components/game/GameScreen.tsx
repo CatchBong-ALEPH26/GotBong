@@ -132,8 +132,6 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
     if (h.type === "suspect") {
       setCardId(null);
       setTarget(h.id);
-      // 지금 고른 사람의 말은 그 사람에게 내밀 수 없다 (서버 규칙).
-      if (draft.clueId && view.evidence.find((e) => e.id === draft.clueId)?.suspectId === h.id) setDraft((d) => ({ ...d, clueId: null }));
       return setDialog({ kind: "edit" });
     }
     if (h.type === "spot") return onSpot(h.spot);
@@ -165,19 +163,15 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
     setOverlay({ kind: "notebook" });
   }
 
-  /** 증거를 고르면 질문에 붙인다. 대상이 없거나 그 사람 본인의 말이면 사람을 고르게 한다. */
+  /** 증거를 고르면 질문에 붙인다. 대상이 없으면 사람을 고르게 한다. 그 사람 본인의 지난 말도 내밀 수 있다. */
   function present(id: string) {
     if (busy) return;
-    const own = view.evidence.find((e) => e.id === id)?.suspectId;
     setDraft((d) => ({ ...d, clueId: id }));
     setOverlay(null);
     setCloseupId(null);
     setCardId(null);
-    if (target && target !== own) setDialog({ kind: "edit" });
-    else {
-      if (target === own) setTarget(null);
-      prompt(own ? "누구에게 이 말을 들이밀까? 말한 사람이 아닌 다른 사람을 눌러 줘." : "누구에게 이 증거를 내밀까? 장면에서 사람을 눌러 줘.");
-    }
+    if (target) setDialog({ kind: "edit" });
+    else prompt("누구에게 이 증거를 내밀까? 장면에서 사람을 눌러 줘.");
   }
 
   async function ask() {
@@ -254,7 +248,14 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
     return () => setBgm(false);
   }, [view.me.started, done]);
 
+  /** 문장을 누르면 밑줄(수첩 메모)을 치고, 이미 친 문장을 다시 누르면 지운다. */
   function pin(m: Message, s: string) {
+    const note = view.notes.find((n) => n.messageId === m.id && n.text === s);
+    if (note) {
+      actions.unpinNote(note.id);
+      say("밑줄을 지웠다");
+      return;
+    }
     actions.pinNote(m.id, s);
     say("✎ 밑줄을 쳐 두었다");
   }
@@ -356,7 +357,7 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
         </div>
       </div>
 
-      {overlay?.kind === "bag" && <EvidenceBag view={view} target={target} selectedId={draft.clueId} onUse={present} onClose={() => setOverlay(null)} />}
+      {overlay?.kind === "bag" && <EvidenceBag view={view} selectedId={draft.clueId} onUse={present} onClose={() => setOverlay(null)} />}
       {overlay?.kind === "notebook" && (
         <Notebook
           view={view}

@@ -181,8 +181,11 @@ test('질문: 반려·명확화는 차감 없음, 멱등성, 첨부로 해금, �
   assert.ok(unlocked('D').includes('d_stage1_a'));
   assert.equal(d1.data.turn.attach.npc, 'kim');
   assert.equal(d1.data.turn.attach.facts, undefined, '첨부 발언의 사실 태그 비노출');
-  // 자기 발언 첨부 금지, 없는 단서 금지
-  assert.equal((await ask('kim', '?', { type: 'turn', id: a0.data.turn.id })).code, 400);
+  // 자기 발언도 내밀 수 있다("아까 이렇게 말했잖아요"). 없는 발언·없는 단서는 금지
+  const own = await ask('kim', '아까 이렇게 말했잖아요?', { type: 'turn', id: a0.data.turn.id });
+  assert.equal(own.data.status, 'accepted');
+  assert.equal(own.data.turn.attach.npc, 'kim');
+  assert.equal((await ask('kim', '?', { type: 'turn', id: 'nope' })).code, 400);
   assert.equal((await ask('won', '이거 봐요', { type: 'clue', id: 'nope' })).code, 400);
   // 단서 첨부: 현장에서 찾기 전에는 내밀 수 없다 (차감 없음)
   const { thoughts } = await import('../lib/game/data/thoughts.mjs');

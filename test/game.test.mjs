@@ -706,3 +706,13 @@ test('캐릭터 시트: 성격 + 말버릇 앙케이트만 남고, 앙케이트 
     assert.ok(!/잡담용 정보|금지 주제|취조받을 때/.test(block), id + ' 예전 시트 항목 없음');
   }
 });
+
+test('해금 근거: 본인 발언을 내밀어도 본인 사실은 풀리지 않는다 (needs 의 cite: 는 모두 다른 역할의 사실)', () => {
+  const citesIn = n => n == null ? [] : typeof n === 'string' ? [n] : Array.isArray(n) ? n.flatMap(citesIn) : [...citesIn(n.all), ...citesIn(n.any)];
+  for (const r of roleIds) {
+    const own = new Set(roles[r].facts.map(f => 'cite:' + f.id));
+    for (const f of roles[r].facts) for (const c of citesIn(f.needs).filter(x => x.startsWith('cite:'))) {
+      assert.ok(!own.has(c), `${f.id} 의 근거 ${c} 가 같은 역할의 사실이다`);
+    }
+  }
+});

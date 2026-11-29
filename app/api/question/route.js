@@ -29,7 +29,9 @@ function json(data, status = 200) {
   });
 }
 
-// 첨부된 단서 또는 다른 NPC의 증언 확인
+// 첨부된 단서 또는 이 게임의 증언 확인.
+// 묻는 사람 본인의 지난 말도 내밀 수 있다("아까 이렇게 말했잖아요", 플레이 테스트 2026-11-29).
+// 해금 근거(needs)의 cite: 는 모두 다른 사람의 사실이라 본인 말을 내밀어도 본인 사실이 풀리지는 않는다(테스트가 검사).
 async function resolveAttach(db, game, npc, attach) {
   if (attach == null) return null;
 
@@ -68,10 +70,10 @@ async function resolveAttach(db, game, npc, attach) {
   if (attach.type === "turn") {
     const turn = await db.turn(game.id, attach.id);
 
-    if (!turn || turn.npc === npc) {
+    if (!turn) {
       throw new GameHttpError(
         400,
-        "이 게임에서 다른 용의자가 한 발언을 선택해 주세요."
+        "이 게임에서 용의자가 한 발언을 선택해 주세요."
       );
     }
 
