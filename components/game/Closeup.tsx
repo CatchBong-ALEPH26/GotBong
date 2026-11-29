@@ -93,7 +93,7 @@ function Desktop({ found, onSpot }: { found: (id: string) => { name: string; tex
 /** 현장에서 찾은 단서를 실제 물건 모양으로 크게 보여 준다 (종이, 실물 등). */
 export function ClueView({ title, form, text, onClose }: { title: string; form: ClueForm; text: string; onClose: () => void }) {
   return (
-    <div className="closeup clue-view" role="dialog" aria-label={title}>
+    <div className={`closeup clue-view clue-view-${form}`} role="dialog" aria-label={title}>
       <div className="closeup-bar">
         <span className="px-tag">{title}</span>
         <button className="px-btn small" onClick={onClose} aria-label="돌아가기">
