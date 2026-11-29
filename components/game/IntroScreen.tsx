@@ -102,7 +102,7 @@ function Briefing({ view, notice, onStart }: { view: GameView; notice: string[];
             <li key={r}>{r}</li>
           ))}
         </ul>
-        <p className="intro-goal">목표: <b>범인</b>과 <b>범행 동기</b>를 맞혀 주세요. 사건 개요는 수첩에서 다시 볼 수 있어요.</p>
+        <p className="intro-goal">목표: <b>범인 1명</b>과 <b>동기</b>를 맞힌다. 사건 개요는 수첩에서 다시 볼 수 있다.</p>
         {notice.map((n) => (
           <p key={n} className="intro-notice">{n}</p>
         ))}

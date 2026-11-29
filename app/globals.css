@@ -521,7 +521,7 @@ img { image-rendering: pixelated; }
 .intro-people p { font-family: var(--font); font-size: 12px; color: var(--line); margin-top: 2px; }
 .intro-people small { font-family: var(--font); font-size: 12px; color: var(--line-dim); }
 /* 규칙 목록: 둘째 줄이 화살표 아래로 들어가지 않게 내어쓰기하고, 줄 간격과 항목 간격을 고르게 맞춘다 */
-.intro-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 32px; align-items: start; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.intro-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 32px; align-items: start; font-size: 15px; line-height: 1.6; }
 .intro-rules li { display: grid; grid-template-columns: 14px 1fr; column-gap: 6px; }
 .intro-rules li::before { content: "▸"; color: var(--yellow); }
 .intro-card { line-height: 1.6; }
