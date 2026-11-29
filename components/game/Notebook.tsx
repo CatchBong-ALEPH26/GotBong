@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- 픽셀 아이콘과 초상 */
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { Evidence, GameView, Message } from "@/lib/view/types";
 import type { GameActions } from "@/lib/api/useGame";
 import { Modal } from "@/components/ui/Modal";
@@ -9,6 +9,7 @@ import { PinnableText } from "./PinnableText";
 import { play } from "@/lib/audio/sound";
 import { ClueCard } from "./ClueCard";
 import { Still, StoryFrames } from "./StoryFrames";
+import { FORM_ICON } from "@/lib/scene/classroom";
 
 export type AccuseDraft = { who: string; motive: string };
 export const emptyAccuseDraft: AccuseDraft = { who: "", motive: "" };
@@ -20,7 +21,7 @@ const KIND_LABEL: Record<Evidence["kind"], string> = { scene: "단서", testimon
 
 /**
  * 종이 수첩. 위쪽 책갈피나 쪽 넘김으로 이동한다.
- * 1쪽 단서 노트(현장 단서·증언) / 2쪽 대상별 문답 / 3쪽 사건 순서 / 4쪽 최종 추리(범인 + 동기 자유 서술).
+ * 1쪽 단서 노트(현장 단서·물증·증언) / 2쪽 대상별 문답 / 3쪽 사건 순서 / 4쪽 최종 추리(범인 + 동기 자유 서술).
  */
 /** 열릴 때 수첩으로 포커스를 옮긴다. 모듈 함수라 다시 그려도 다시 불리지 않는다. */
 const focusOnOpen = (el: HTMLElement | null) => {
@@ -73,11 +74,33 @@ export function Notebook(props: {
   );
 }
 
-/** 1쪽: 단서 노트. 이름·위치·사실 텍스트만 적는다 (규칙 v2 4장). 맨 위 "사건 개요"를 고르면 오른쪽에 시작 영상 장면 액자가 걸린다. */
+/** 물증 칸의 id 앞머리. 대화 중에 보여 준 자료(영수증·이용 기록 등)를 그 대화 id로 가리킨다. */
+const MAT = "mat:";
+
+/**
+ * 1쪽: 단서 노트. 이름·위치·사실 텍스트만 적는다 (규칙 v2 4장). 맨 위 "사건 개요"를 고르면 오른쪽에 시작 영상 장면 액자가 걸린다.
+ * 물증: 대화 중에 상대가 보여 준 자료를 물건 모양 그대로 따로 보관한다. 단서 카드(5장)와 별개이고 해금·채점에는 쓰지 않는다.
+ * 물증 자체를 내미는 길은 없고, 그 자료가 붙은 증언을 내민다 (지금 서버 규칙 그대로).
+ */
 function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string) => void }) {
   const [pick, setPick] = useState<string | null>(view.evidence[0]?.id ?? null);
   const cur = view.evidence.find((c) => c.id === pick) ?? null;
+  const mats = view.messages.filter((m): m is Message & { material: NonNullable<Message["material"]> } => !!m.material);
+  const mat = pick?.startsWith(MAT) ? mats.find((m) => m.id === pick.slice(MAT.length)) ?? null : null;
   const nameOf = (id: string) => view.scenario.suspects.find((s) => s.id === id)?.name ?? "";
+  const matGroup = mats.length > 0 && (
+    <div className="clue-group">
+      <p className="pencil small">물증 {mats.length}</p>
+      <div className="clue-grid">
+        {mats.map((m) => (
+          <button key={m.id} className={`clue-card ${pick === MAT + m.id ? "on" : ""}`} onClick={() => setPick(MAT + m.id)} aria-pressed={pick === MAT + m.id}>
+            <img src={FORM_ICON[m.material.form]} alt="" />
+            <span>{m.material.title}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
   const shownTo = (id: string) => [...new Set(view.messages.filter((m) => m.clueId === id).map((m) => m.suspectId))];
   return (
     <>
@@ -95,7 +118,8 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
         {view.evidence.length === 0 ? (
           <p className="pencil">아직 비어 있다. 장면에서 수상한 곳을 눌러 보고, 사람들에게 물어보자.</p>
         ) : (
-          (["scene", "testimony"] as const).map((k) => {
+          (["scene", "material", "testimony"] as const).map((k) => {
+            if (k === "material") return <Fragment key={k}>{matGroup}</Fragment>;
             const list = view.evidence.filter((e) => e.kind === k);
             if (list.length === 0) return null;
             return (
@@ -115,8 +139,17 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
         )}
       </section>
       <section className="page">
-        <h2 className="hand-title">{cur ? cur.name : "사건 개요"}</h2>
-        {cur ? (
+        <h2 className="hand-title">{mat ? mat.material.title : cur ? cur.name : "사건 개요"}</h2>
+        {mat ? (
+          <div className="clue-detail">
+            <p className="pencil small">물증 · {nameOf(mat.suspectId)}이(가) 대화 중에 보여 줌</p>
+            <ClueCard form={mat.material.form} title={mat.material.title} text={mat.material.text} />
+            <p className="pencil small">그때 한 말 · “{mat.answer}”</p>
+            <button className="paper-link" onClick={() => setPick(`turn:${mat.id}`)}>
+              이 자료가 붙은 증언 보기{!view.me.submitted && " · 다른 사람에게 내밀 수 있다"}
+            </button>
+          </div>
+        ) : cur ? (
           <div className="clue-detail">
             <p className="pencil small">{KIND_LABEL[cur.kind]} · {cur.place}{cur.timeLabel ? ` · ${cur.timeLabel}` : ""}</p>
             {cur.kind === "scene" && cur.form ? <ClueCard form={cur.form} title={cur.name} text={cur.text} size="sm" /> : <p className="ink">{cur.text}</p>}
