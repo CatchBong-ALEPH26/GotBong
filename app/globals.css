@@ -513,9 +513,9 @@ img { image-rendering: pixelated; }
 
 /* 사건 소개 화면 */
 .intro { position: fixed; inset: 0; overflow-y: auto; display: grid; place-items: center; padding: 32px 16px; background: rgb(14 8 20 / 0.82) url("/game/scenes/classroom.png") center / cover; background-blend-mode: multiply; }
-.intro-card { font-family: var(--font-title); position: relative; width: min(980px, 100%); padding: 36px 34px 28px; display: grid; gap: 14px; }
+.intro-card { font-family: var(--font-title); position: relative; width: min(1320px, 100%); padding: 36px 34px 28px; display: grid; gap: 14px; }
 .intro-card > .px-tag { position: absolute; top: -14px; left: 18px; }
-.intro-title { font-family: var(--font-title); font-weight: 400; font-size: 30px; color: var(--yellow); line-height: 1.2; }
+.intro-title { font-family: var(--font-title); font-weight: 400; font-size: clamp(30px, 4vw, 44px); color: var(--yellow); line-height: 1.2; }
 .intro-sub { color: var(--line); margin-top: -8px; }
 .intro-text { font-size: 15px; line-height: 1.75; color: var(--cream); }
 .intro-h { font-family: var(--font-title); font-weight: 400; font-size: 15px; color: var(--line); margin-top: 6px; }
@@ -526,12 +526,26 @@ img { image-rendering: pixelated; }
 .intro-people p { font-family: var(--font); font-size: 12px; color: var(--line); margin-top: 2px; }
 .intro-people small { font-family: var(--font); font-size: 12px; color: var(--line-dim); }
 /* 규칙 목록: 둘째 줄이 화살표 아래로 들어가지 않게 내어쓰기하고, 줄 간격과 항목 간격을 고르게 맞춘다 */
-.intro-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 32px; align-items: start; font-size: 15px; line-height: 1.6; }
-.intro-rules li { display: grid; grid-template-columns: 14px 1fr; column-gap: 6px; }
-.intro-rules li::before { content: "▸"; color: var(--yellow); }
-.intro-card { line-height: 1.6; }
-.intro-goal { font-size: 15px; color: var(--cream); }
-.intro-goal b { color: var(--yellow); }
+/* 수사 규칙 카드: 번호 배지 + 이름표가 설명 상자 위에 걸친 6칸. 넓을 땐 2열(1~3 왼쪽, 4~6 오른쪽), 좁으면 1열 */
+.intro-rules { position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto); grid-auto-flow: column; gap: 14px 56px; align-items: start; font-family: var(--font); font-size: clamp(15px, 1.15vw, 19px); line-height: 1.6; list-style: none; }
+.intro-rules::before { content: ""; position: absolute; top: 4px; bottom: 4px; left: 50%; width: 2px; background: var(--line-dim); }
+.intro-rule { display: grid; }
+.intro-rule-head { justify-self: start; position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 10px; margin: 0 0 -12px 8px; padding: 0 16px 0 0; font-family: var(--font-title); font-weight: 400; font-size: clamp(17px, 1.3vw, 22px); line-height: 1.6; color: var(--yellow); background: var(--plum-dark); border: 2px solid var(--yellow); border-radius: 6px 14px 14px 6px; }
+.intro-rule-no { display: grid; place-items: center; min-width: 30px; align-self: stretch; padding: 0 6px; background: var(--yellow); color: var(--ink); border-radius: 4px 0 0 4px; }
+.intro-rule-text { padding: 18px 20px 10px; color: var(--cream); background: rgb(22 14 27 / 0.35); border: 2px solid var(--line-dim); border-radius: 10px; word-break: keep-all; overflow-wrap: anywhere; }
+.intro-goal { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 18px; padding-top: 14px; border-top: 2px solid var(--line-dim); }
+.intro-goal-main { display: inline-flex; align-items: center; gap: 10px; font-size: clamp(20px, 1.6vw, 26px); color: var(--yellow); }
+.intro-goal-icon { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--yellow); stroke-width: 2.2; }
+.intro-goal-sub { font-family: var(--font); font-size: clamp(15px, 1.15vw, 19px); color: var(--cream); }
+.intro-card > .px-btn { font-size: clamp(16px, 1.3vw, 22px); min-height: clamp(44px, 3.4vw, 58px); }
+.intro-goal-main + .intro-goal-sub { padding-left: 18px; border-left: 2px solid var(--line-dim); }
+@media (max-width: 720px) {
+  .intro-card { padding: 32px 18px 22px; }
+  .intro-rules { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
+  .intro-rules::before { display: none; }
+  .intro-goal-main { font-size: 18px; }
+  .intro-goal-main + .intro-goal-sub { padding-left: 0; border-left: 0; }
+}
 
 /* 유령 연출 */
 /* 도입 영상 (건너뛸 수 없음). 화면 요소로 그린 장면 + 아래 자막 + 진행 막대. */
@@ -614,7 +628,7 @@ img { image-rendering: pixelated; }
 /* AI 서버 연결: 서버 문장은 여러 줄이라 줄바꿈을 살린다 */
 .pre, .intro-text, .dialog .say, .clue-detail .ink, .bag-detail p, .seq-text { white-space: pre-line; }
 .win-text { padding: 1.2cqi 1.6cqi; color: #333; font-size: clamp(13px, 1.05cqi, 18px); line-height: 1.6; white-space: pre-line; }
-.intro-victim { font-size: 15px; color: var(--cream); margin-top: 4px; }
+.intro-victim { display: flex; flex-wrap: wrap; gap: 2px 32px; font-size: clamp(17px, 1.3vw, 22px); color: var(--cream); margin-top: -4px; }
 .intro-victim b { color: var(--yellow); }
 .motive-input { width: 100%; margin-top: 8px; padding: 8px 10px; font: inherit; font-size: 17px; line-height: 1.5; color: var(--paper-ink); background: transparent; border: 0; border-bottom: 2px dashed currentColor; resize: vertical; }
 .motive-input:focus { outline: 2px solid var(--yellow); outline-offset: 2px; }
