@@ -16,7 +16,7 @@ export function Closeup(props: { view: GameView; data: CloseupData; onSpot: (h: 
   const found = (id: string) => view.evidence.find((e) => e.id === id);
 
   return (
-    <div className="closeup" role="dialog" aria-label={data.title}>
+    <div className={`closeup ${data.kind === "screen" ? "closeup-screen" : ""}`} role="dialog" aria-label={data.title}>
       <div className="closeup-bar">
         <span className="px-tag">{data.title}</span>
         <span className="closeup-links">
