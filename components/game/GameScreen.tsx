@@ -72,7 +72,7 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
   const gain = gainedClue
     ? { label: "새 단서 · 수첩에 적었다", form: gainedClue.form ?? "paper", title: gainedClue.name, text: gainedClue.text }
     : answerMsg?.material
-      ? { label: "보여 준 자료 · 대화 기록에 남는다", form: answerMsg.material.form, title: answerMsg.material.title, text: answerMsg.material.text }
+      ? { label: "물증 · 수첩 단서 노트에 보관했다", form: answerMsg.material.form, title: answerMsg.material.title, text: answerMsg.material.text }
       : null;
   const talkEmotion = dialog.kind === "thinking" ? "neutral" : (answerMsg ?? lastMsg)?.emotion ?? "neutral";
 
