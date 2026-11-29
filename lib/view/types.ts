@@ -52,7 +52,7 @@ export type PublicScenario = {
   title: string;
   intro: string; // 여러 줄
   victim: string; // 피해자 이름 (게임마다 바뀜, 심문 불가)
-  rules: string[];
+  rules: { title: string; text: string }[]; // 수사 규칙 카드 (번호 순)
   scenes: Scene[];
   closeups: Record<string, Closeup>;
   emptyText: string;

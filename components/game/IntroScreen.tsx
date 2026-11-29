@@ -96,13 +96,32 @@ function Briefing({ view, notice, onStart }: { view: GameView; notice: string[];
       <div className="intro-card px">
         <span className="px-tag">수사 규칙</span>
         <h1 className="intro-title">{sc.title}</h1>
-        <p className="intro-victim">피해자 · <b>{sc.victim}</b> &nbsp; 용의자 · <b>{sc.suspects.map((s) => s.name).join(", ")}</b></p>
-        <ul className="intro-rules">
-          {sc.rules.map((r) => (
-            <li key={r}>{r}</li>
+        <p className="intro-victim">
+          <span>피해자 · <b>{sc.victim}</b></span>
+          <span>용의자 · <b>{sc.suspects.map((s) => s.name).join(", ")}</b></span>
+        </p>
+        <ol className="intro-rules">
+          {sc.rules.map((r, i) => (
+            <li key={r.title} className="intro-rule">
+              <h2 className="intro-rule-head">
+                <span className="intro-rule-no">{i + 1}</span>
+                {r.title}
+              </h2>
+              <p className="intro-rule-text">{r.text}</p>
+            </li>
           ))}
-        </ul>
-        <p className="intro-goal">목표: <b>범인 1명</b>과 <b>동기</b>를 맞힌다. 사건 개요는 수첩에서 다시 볼 수 있다.</p>
+        </ol>
+        <div className="intro-goal">
+          <p className="intro-goal-main">
+            <svg className="intro-goal-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="3.5" />
+              <path d="M12 1v5M12 18v5M1 12h5M18 12h5" />
+            </svg>
+            목표: 범인 1명과 동기를 찾는다.
+          </p>
+          <p className="intro-goal-sub">사건 개요는 수첩에서 다시 볼 수 있다.</p>
+        </div>
         {notice.map((n) => (
           <p key={n} className="intro-notice">{n}</p>
         ))}
