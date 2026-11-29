@@ -16,7 +16,7 @@ export function Closeup(props: { view: GameView; data: CloseupData; onSpot: (h: 
   const found = (id: string) => view.evidence.find((e) => e.id === id);
 
   return (
-    <div className="closeup" role="dialog" aria-label={data.title}>
+    <div className={`closeup ${data.kind === "screen" ? "closeup-screen" : ""}`} role="dialog" aria-label={data.title}>
       <div className="closeup-bar">
         <span className="px-tag">{data.title}</span>
         <span className="closeup-links">
@@ -65,7 +65,7 @@ function Desktop({ found, onSpot }: { found: (id: string) => { name: string; tex
   const clue = open ? found(open) : undefined;
   return (
     <div className="pc-screen desktop is-locked" onClick={(e) => !(e.target as HTMLElement).closest("button, .cc, .taskbar") && press("pc-note", "바뀐 배경 화면", null)}>
-      <img className="desk-wallpaper" src={RANSOM_NOTE} alt="배경 화면이 누군가 남긴 안내문으로 바뀌어 있다. 파일을 잠갔다는 내용이 영어로 적혀 있다." />
+      <img className="desk-wallpaper" src={RANSOM_NOTE} alt="랜섬웨어에 당해 배경 화면이 안내문으로 바뀌어 있다. 파일이 모두 암호화됐다는 내용이 영어로 적혀 있다." />
       <div className="desk-icons">
         <button className="desk-icon" onClick={() => press("pc-chrome", "크롬 바로가기", "shortcut")}>
           <img src={CHROME_ICON} alt="" />
@@ -93,7 +93,7 @@ function Desktop({ found, onSpot }: { found: (id: string) => { name: string; tex
 /** 현장에서 찾은 단서를 실제 물건 모양으로 크게 보여 준다 (종이, 실물 등). */
 export function ClueView({ title, form, text, onClose }: { title: string; form: ClueForm; text: string; onClose: () => void }) {
   return (
-    <div className="closeup clue-view" role="dialog" aria-label={title}>
+    <div className={`closeup clue-view clue-view-${form}`} role="dialog" aria-label={title}>
       <div className="closeup-bar">
         <span className="px-tag">{title}</span>
         <button className="px-btn small" onClick={onClose} aria-label="돌아가기">

@@ -5,7 +5,7 @@ import { play } from "@/lib/audio/sound";
 export const splitSentences = (text: string) => text.split(/(?<=[.!?…])\s+/).filter(Boolean);
 
 /**
- * 용의자 답변. 새 답변은 한 글자씩 찍히고(누르면 바로 완성), 다 나오면 문장을 눌러 수첩에 적을 수 있다.
+ * 용의자 답변. 새 답변은 한 글자씩 찍히고(누르면 바로 완성), 다 나오면 문장을 눌러 수첩에 적을 수 있다. 적은 문장을 다시 누르면 지운다.
  */
 export function PinnableText(props: { text: string; animate: boolean; isPinned: (s: string) => boolean; onPin: (s: string) => void; onDone?: () => void }) {
   const { text, animate, isPinned, onPin, onDone } = props;
@@ -43,7 +43,7 @@ export function PinnableText(props: { text: string; animate: boolean; isPinned: 
       {splitSentences(text).map((s, i) => {
         const on = isPinned(s);
         return (
-          <button key={i} className={`sentence ${on ? "pinned" : ""}`} onClick={() => !on && onPin(s)} aria-pressed={on} title={on ? "수첩에 적었음" : "눌러서 수첩에 적기"}>
+          <button key={i} className={`sentence ${on ? "pinned" : ""}`} onClick={() => onPin(s)} aria-pressed={on} title={on ? "수첩에 적었음 · 다시 누르면 지운다" : "눌러서 수첩에 적기"}>
             {s}
             {on && <span className="pin-mark" aria-hidden="true">✎</span>}
           </button>

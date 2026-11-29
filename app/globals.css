@@ -457,6 +457,11 @@ img { image-rendering: pixelated; }
 .closeup-body { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
 .closeup-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .closeup .hit { cursor: inherit; }
+/* 강사님 컴퓨터 화면·현장 단서(신청표 등) 팝업은 좌우로 너무 길어 가운데로 좁힌다 (플레이 테스트 2026-11-29). 높이는 그대로. */
+.closeup.closeup-screen, .closeup.clue-view { left: 15cqi; right: 15cqi; }
+/* 멘토링 신청표처럼 종이 단서는 더 좁게, 배경은 강의실 벽 색(classroom.png 벽 평균)으로 */
+.closeup.clue-view-paper { left: 28cqi; right: 28cqi; }
+.closeup.clue-view-paper .clue-stage-paper { background: #c8cff0; }
 
 /* 컴퓨터 화면 (HTML로 그린 픽셀 바탕화면) */
 .pc-screen { position: absolute; inset: 0; background: linear-gradient(#5d7fb8, #3f5c94); font-family: var(--font); color: #1d2440; overflow: hidden; }

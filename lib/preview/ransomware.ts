@@ -41,7 +41,7 @@ const INTRO = [
 const CLUES: { id: string; title: string; detail: string }[] = [
   { id: "shortcut", title: "크롬 바로가기 속성", detail: "이름: Chrome\n실행 경로: 크롬 설치 폴더가 아닌 '공용 문서' 폴더의 파일\n바로가기 만든 날짜: 오늘 1시 10분쯤\n그 파일의 속성: 만든 날짜 오늘 1시 10분쯤 / 복사해 온 곳 'PowerBank'" },
   { id: "usblog", title: "USB 접속 기록", detail: "① {심부름}의 USB / 저장장치 / 32GB / 오늘 10시쯤 연결, 10시 반쯤 해제\n② PowerBank / 저장장치 / 1TB / 오늘 1시 5분쯤 연결, 1시 20분쯤 해제" },
-  { id: "mentoring", title: "멘토링 신청표", detail: "전날 3시: {자랑}\n전날 4시 반: {불씨}\n나머지 두 명은 다른 날" },
+  { id: "mentoring", title: "멘토링 신청표", detail: "전날 3시: {자랑}\n전날 4시 반: {불씨}" },
   { id: "usb", title: "키보드 옆 32GB USB", detail: "32GB USB\n뒷면 이름 스티커: {심부름}\n파일이 하나도 없다." },
   { id: "message", title: "스마트폰의 푸념 메시지", detail: "전날 밤 9시쯤\n{불씨}: 포폴 이렇게 할 거면 딴 거 알아보래. 사람들 다 듣는 데서. 그냥은 못 넘어가." },
 ];
