@@ -65,7 +65,7 @@ function Desktop({ found, onSpot }: { found: (id: string) => { name: string; tex
   const clue = open ? found(open) : undefined;
   return (
     <div className="pc-screen desktop is-locked" onClick={(e) => !(e.target as HTMLElement).closest("button, .cc, .taskbar") && press("pc-note", "바뀐 배경 화면", null)}>
-      <img className="desk-wallpaper" src={RANSOM_NOTE} alt="배경 화면이 누군가 남긴 안내문으로 바뀌어 있다. 파일을 잠갔다는 내용이 영어로 적혀 있다." />
+      <img className="desk-wallpaper" src={RANSOM_NOTE} alt="랜섬웨어에 당해 배경 화면이 안내문으로 바뀌어 있다. 파일이 모두 암호화됐다는 내용이 영어로 적혀 있다." />
       <div className="desk-icons">
         <button className="desk-icon" onClick={() => press("pc-chrome", "크롬 바로가기", "shortcut")}>
           <img src={CHROME_ICON} alt="" />

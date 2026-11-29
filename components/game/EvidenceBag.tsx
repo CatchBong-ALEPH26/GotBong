@@ -9,14 +9,14 @@ const GROUPS: { kind: Evidence["kind"]; label: string }[] = [
   { kind: "testimony", label: "증언" },
 ];
 
-/** 증거 고르기 창. 단서 카드와 다른 사람의 말(증언)을 내밀 수 있다. 지금 묻는 사람 본인의 말은 빠진다. */
+/** 증거 고르기 창. 단서 카드와 증언을 내밀 수 있다. 지금 묻는 사람 본인의 지난 말도 내밀 수 있다("아까 이렇게 말했잖아요"). */
 /** 열릴 때 창으로 포커스를 옮긴다. 모듈 함수라 다시 그려도 다시 불리지 않는다. */
 const focusOnOpen = (el: HTMLElement | null) => {
   el?.focus({ preventScroll: true });
 };
 
-export function EvidenceBag({ view, target, selectedId, onUse, onClose }: { view: GameView; target: string | null; selectedId: string | null; onUse: (id: string) => void; onClose: () => void }) {
-  const usable = view.evidence.filter((e) => !target || e.suspectId !== target);
+export function EvidenceBag({ view, selectedId, onUse, onClose }: { view: GameView; selectedId: string | null; onUse: (id: string) => void; onClose: () => void }) {
+  const usable = view.evidence;
   const [pick, setPick] = useState<string | null>(selectedId ?? usable[0]?.id ?? null);
   const cur = usable.find((c) => c.id === pick) ?? null;
   return (
