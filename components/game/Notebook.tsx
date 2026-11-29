@@ -80,7 +80,7 @@ const MAT = "mat:";
 /**
  * 1쪽: 단서 노트. 이름·위치·사실 텍스트만 적는다 (규칙 v2 4장). 맨 위 "사건 개요"를 고르면 오른쪽에 시작 영상 장면 액자가 걸린다.
  * 물증: 대화 중에 상대가 보여 준 자료를 물건 모양 그대로 따로 보관한다. 단서 카드(5장)와 별개이고 해금·채점에는 쓰지 않는다.
- * 물증 자체를 내미는 길은 없고, 그 자료가 붙은 증언을 내민다 (지금 서버 규칙 그대로).
+ * 물증 자체를 내미는 길은 없고, 그 자료가 붙은 증언을 내민다 (지금 서버 규칙 그대로, 보여 준 본인에게도 가능).
  */
 function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string) => void }) {
   const [pick, setPick] = useState<string | null>(view.evidence[0]?.id ?? null);
@@ -146,7 +146,7 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
             <ClueCard form={mat.material.form} title={mat.material.title} text={mat.material.text} />
             <p className="pencil small">그때 한 말 · “{mat.answer}”</p>
             <button className="paper-link" onClick={() => setPick(`turn:${mat.id}`)}>
-              이 자료가 붙은 증언 보기{!view.me.submitted && " · 다른 사람에게 내밀 수 있다"}
+              이 자료가 붙은 증언 보기{!view.me.submitted && " · 거기서 내밀 수 있다"}
             </button>
           </div>
         ) : cur ? (
