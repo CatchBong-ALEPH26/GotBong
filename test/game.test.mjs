@@ -595,6 +595,18 @@ test('친구 전제: 플레이어는 친한 친구, 말투는 "친한 친구에�
   assert.match(DRAFT_RULES, /호칭 없이/);
 });
 
+test('캐릭터 말버릇 칸: 여러 표현은 " / "로만 나눈다 (쉼표는 대사 속 기호라 한 마디로 읽힌다)', async () => {
+  const { characters } = await import('../lib/game/data/characters.mjs');
+  const values = o => typeof o === 'string' ? [o] : Object.values(o ?? {}).flatMap(values);
+  for (const c of Object.values(characters)) {
+    for (const v of ['openers', 'fillers', 'endings', 'examples', 'length'].flatMap(k => values(c.speech[k]))) {
+      // '흠,,,' 처럼 말 속에 든 쉼표 묶음은 허용
+      assert.ok(!/,/.test(v.replace(/,{2,}/g, '')), `${c.name} 칸에 쉼표 구분: ${v}`);
+      assert.ok(v.trim().length > 0, `${c.name} 빈 칸은 넣지 않는다`);
+    }
+  }
+});
+
 test('말투 번짐 방지: 공통 규칙에 어느 인물의 말버릇 앙케이트 표현(첫마디·추임새·말끝·예문)도 없다', async () => {
   // 공통 규칙은 네 명 모두에게 가므로, 한 사람의 실제 표현을 예시로 쓰면 다른 사람도 따라 쓴다
   // (예: 건희의 "거에요" 가 공통 규칙 예시에 있어서 윤찬이 "~던 거에요" 라고 답함).
