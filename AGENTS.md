@@ -14,8 +14,8 @@
 | `worker/index.js` | Worker 진입점: 접속 IP 허용 목록 확인 + vinext 처리(`fetch`) + 매일 휴면 방 만료 표시·빈 게임 정리(`scheduled`) |
 | `lib/server/` | `db-d1.mjs`(D1 접근), `game-http.mjs`(오류·쿠키·입력 검증·공개 턴·방 확인), `rooms.mjs`(방 수 제한이 걸린 새 방), `access.mjs`(IP 허용 목록) |
 | `lib/game/` | 배정·상태 기계·해금 조건 확인·차감·힌트 집계(`game.mjs`), 조사 치환(`josa.mjs`), 시나리오·캐릭터·피해자·속마음 문장(`data/`, `data/thoughts.mjs`; 평소 행동은 인물의 기본 성격, 사건 속 태도는 시나리오 역할 성향 `temper`, 플레이어는 용의자들의 친한 친구), 현장 클릭 위치 → 단서 표(`data/spots.mjs`, 서버·화면 공용 유일한 표) |
-| `lib/ai/` | 모델 선택 Fixture/OpenAI/Gemini(`llm.mjs`), 질문 파이프라인(`pipeline.mjs`: 해금 판정 → 메인 모델 1회 → 답변 검증), 프롬프트(`prompts.mjs`: 캐시 친화 배치), 실제 호출 예산 장부(`budget.mjs`, 스크립트 전용) |
-| `migrations/` | D1 스키마 (`0001`~`0006` 운영 적용 완료. `0003` 질문 집계, `0004` 방 관리, `0005` 접속 IP별 방 수는 2026-11-25, `0006` 찾은 단서 기록은 2026-11-26 적용). `0007`(랜섬웨어 v3.6 증언 자료·대화 단서 열)은 **운영 미적용: v3.6 배포 전에 승인받아 먼저 적용해야 한다**(없으면 질문 저장 실패) |
+| `lib/ai/` | NPC 대사 생성, D에게 증거를 붙인 질문의 의미 검사, 모델 연결(Fixture/OpenAI/Gemini), 프롬프트, 평가용 호출 예산 장부 |
+| `migrations/` | D1 스키마 (`0001`~`0006` 운영 적용 완료. `0003` 질문 집계, `0004` 방 관리, `0005` 접속 IP별 방 수는 2026-11-25, `0006` 찾은 단서 기록은 2026-11-26 적용). `0007`(랜섬웨어 v3.6 증언 자료·대화 단서 열)은 **운영 적용 완료** |
 | `test/` | `game.test.mjs`(게임 규칙·해금 판정·힌트 금지어), `api.test.mjs`(Workers API 계약·차감·방 관리·IP, `node:sqlite` D1 대역) |
 | `scripts/` | `eval.mjs`(말투·누설 평가), `judge-probe.mjs`(해금 판정 평가 세트), `cache-probe.mjs`(캐시 적중 확인), `dev-ai.mjs`(실제 키로 로컬 Worker). 모두 **유료 호출**이고, 앞의 셋은 장부 `docs/game/eval/ai-calls.jsonl` 누적 상한(`AI_CALL_BUDGET`, 기본 60)에서 멈춘다 |
 | `docs/game/` | `AI_REDESIGN_DECISIONS.md`(해금 판정·차감·속마음·방 관리 설계와 구현 중 결정, **지금 규칙의 기준**). 나머지는 Node 서버 시절 기록: 참고하되 **파일 경로는 위 표를 따른다** |
@@ -48,12 +48,12 @@
 ## 4. 지켜야 할 계약
 
 - **API 형태:** `GET /api/session` → `{ intro, victim, clues, npcs, mode, gameKey, remaining, maxQuestions, turns, found, result, closed? }` (`found`: 서버에 기록된 찾은 단서 id) (`closed`: 차단된 방이면 `{ reason: expired|admin, message }`) / `POST /api/question` `{ npc, question, requestId, attach? }` → `accepted | clarify | rejected` + `remaining` (단서 첨부는 `found` 에 있는 것만, 아니면 400) (`attach`: 객체 하나 또는 함께 내미는 증거 배열 1~3개, 중복·4개 이상은 400. 응답·세션의 `turn.attach` 도 없음 `null`/하나 객체/여러 개 배열), 선택 필드 `used`(이번에 쓴 질문 수), `thought`(반복 실패 힌트 속마음) / `POST /api/submit` `{ npc, motive, requestId }` → `{ result: { score, grader, truth, cast, progress } }` (`progress`: 밝혀낸 모순 `{ solved, total }`, 제출 뒤에만) (`grader`: 동기 채점 방식 `fixture|gemini|openai`, 범인이 틀리면 `null`) / `POST /api/reset` (JSON 요청만) → 지금 방을 종료하고 새 사건, `game` 쿠키 교체 / `POST /api/investigate` `{ spot }` → `{ clue: {id,title,detail} | null, record? }` (모든 클릭 위치를 서버가 판정하고 찾은 단서를 `games.clues_found` 에 기록, revision 은 바꾸지 않음. 출입통제 장치 `door-lock` 은 선택 필드 `record`(출입기록 `{id,title,place,date,note,rows:[{no,time,kind,name,text}]}`)를 주고 `accesslog` 를 같은 칸에 기록, 세션에는 조회 뒤에만 `records` 로 온다. 질문 첨부 `{type:'record', id:'accesslog:<순번>'}` 는 조회한 뒤에만 가능(여러 증거 배열 안에서도), 해금 근거 원자는 `log:<역할>`). 오류는 HTTP 상태 + `{ error: string, closed? }`, 안내 문장은 탐정 속마음(`data/thoughts.mjs`). 화면은 상대 경로 `/api/*`만 쓴다.
-- **프롬프트 캐시:** 판정·검증은 같은 고정 앞부분(사건·대상·사실 전체 목록)과 NPC 단위로 고정된 같은 출력 스키마를 쓰고, 상태·대화 기록·질문은 뒤쪽에 둔다. 앞부분에 시각·무작위 값·현재 상태를 넣지 않는다(`AI_REDESIGN_DECISIONS.md` 12.9).
-- **질문 처리:** 빠른 모델은 메시지를 single / multiple / unclear로 분류하고, single일 때만 질문의 의도에 해당하는 해금 대상과 관련 공개 증언 ID를 반환한다. 서버는 선행 증언과 이 NPC에게 실제로 내민 필수 근거를 모두 확인해 해금하고, 현재 공개 가능한 선택 증언과 새로 해금된 사실을 대사 생성·검증에 전달한다. 여러 질문은 차감 없이 반려한다. 반복 되묻기는 기존 차감을 적용한다. 유효한 질문의 대사 검증에 두 번 실패하면 승인된 증언이나 짧은 NPC 대사로 응답하며, 답한 질문은 1회 차감한다. 여러 증거를 한 질문에 첨부할 수 있다.
+- **AI 입력:** 대사 생성에 말한 NPC의 기억·현재 장면·직접 받은 증거·기본 성격·역할 성격을 제공한다. D의 숨긴 진술은 인정 조건을 충족하기 전 대사 입력에 넣지 않는다.
+- **질문 처리:** 일반 질문·A~C의 증거 첨부는 대사 생성 1회. D에게 증거를 내밀며 질문하면 빠른 모델로 질문 의도를 읽은 뒤, 게임 코드에서 시나리오의 조건을 확인하고 대사를 생성한다. 증거만 제시하면 질문을 빈 문자열로 전송하며, 게임 코드가 조건을 확인하고 질문 횟수를 차감하지 않는다. 한 판에는 질문 20회. 여러 질문은 반려한다.
 - **방 관리:** `player` 쿠키(한 번 발급)로 사람당 진행 중 방 2개, 같은 접속 IP당 7개(`ip_hash`: IP의 SHA-256 해시, 원문 저장 안 함), 전체 30개(`MAX_ACTIVE_ROOMS`)를 서버 기록으로 센다(모두 429 + 선택 필드 `code`: `player_rooms_full` / `ip_rooms_full` / `rooms_full`). 접속 IP 자체는 막지 않는다(운영 `ALLOWED_IPS` 비움, 2026-11-25). 마지막 요청 후 15분이면 요청 때 차단(만료) 기록, 질문·제출·조사는 410 + `closed`, 새 게임만 가능. 방 기록은 지우지 않는다. 새 게임의 분당 제한(`GAME_CREATE_LIMITER`)은 호출하지 않는다. `ALLOWED_IPS`(쉼표 구분, 비면 제한 없음)가 있으면 Worker 입구에서 403.
 - **비공개 정보:** 최종 제출 전에는 역할 배정(A~D), 사실 태그(`facts`), 해금 상태, 판정 점수·집계(`tally`)를 브라우저에 보내지 않는다. 힌트 속마음에는 단서 이름·사실 내용·위치·인물·정답 확인 표현을 넣지 않는다(테스트가 검사). 단서 카드(`clues`)는 찾기 전에 브라우저로 가므로 제목·내용에 범인 이름을 넣지 않는다(`build` 카드 참고). `publicTurn()` 반환 필드를 바꾸면 유출 여부를 확인한다. 범인 역할은 D지만 사람과 역할 배정은 게임마다 바뀐다.
 - **멱등성·동시성:** 클라이언트 `requestId`, `requests` 테이블의 `fingerprint`, `games.revision` + `db.batch()` 원자 저장을 제거하지 않는다.
-- **스키마 변경:** 기존 마이그레이션을 고치지 말고 번호를 올린 새 파일로 추가하고, 데이터 보존·롤백을 검토한다. 새 코드는 `0003`~`0007`이 적용된 D1을 기준으로 한다(`0007`은 운영 미적용). `0006`이 없는 D1에서는 찾은 단서 기록·첨부 확인만 건너뛴다.
+- **스키마 변경:** 기존 마이그레이션을 고치지 말고 번호를 올린 새 파일로 추가하고, 데이터 보존·롤백을 검토한다. 새 코드는 `0003`~`0007`이 적용된 D1을 기준으로 한다(`0007` 운영 적용 확인). `0006`이 없는 D1에서는 찾은 단서 기록·첨부 확인만 건너뛴다.
 - 화면 전용 상태(찾은 단서, 메모, 연필 선 등)는 `localStorage`에 있고 D1로 옮겨지지 않았다.
 
 ## 5. 아직 검증되지 않은 것 (완료로 가정하지 않는다)

@@ -116,7 +116,7 @@ export function DialogBox(props: {
   const left = questionsLeft(view);
   const blocked = view.me.submitted || left <= 0;
   const clues = draft.clueIds.map((id) => view.evidence.find((c) => c.id === id)).filter((c) => !!c);
-  const canSend = !blocked && (!!draft.question.trim() || clues.length > 0);
+  const canSend = !view.me.submitted && (draft.question.trim() ? !blocked : clues.length > 0);
   const send = () => canSend && onAsk();
   const tips = view.scenario.suggestions.filter((t) => !log.some((m) => m.question === t));
 
@@ -126,7 +126,7 @@ export function DialogBox(props: {
         <div className="edit-head">
           <span className="px-tag">{suspect.name}</span>
           <span className="edit-tools">
-            <button className="px-btn small" onClick={onOpenBag} disabled={blocked || view.evidence.length === 0}>
+            <button className="px-btn small" onClick={onOpenBag} disabled={view.me.submitted || view.evidence.length === 0}>
               <PixelIcon name="clip" size={14} /> 증거 내밀기
             </button>
             {log.length > 0 && (
@@ -160,7 +160,7 @@ export function DialogBox(props: {
               value={draft.question}
               maxLength={view.config.questionMaxLength}
               disabled={blocked}
-              placeholder={left <= 0 ? "질문을 다 썼다. 조사와 수첩 정리, 제출은 할 수 있다." : blocked ? "더 이상 물을 수 없다." : "한 번에 한 가지만 물어보자."}
+              placeholder={left <= 0 ? "질문을 다 썼다. 증거는 내밀 수 있다." : blocked ? "더 이상 물을 수 없다." : "한 번에 한 가지만 물어보자."}
               onChange={(e) => setDraft({ ...draft, question: e.target.value })}
               onKeyDown={(e) => {
                 // 한글 조합 중 Enter는 보내지 않는다 (Safari는 isComposing 대신 keyCode 229로 알린다)

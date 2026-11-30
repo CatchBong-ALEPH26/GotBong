@@ -416,8 +416,7 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
     );
     // 하나면 예전처럼 객체로 보낸다 (서버는 객체·배열 모두 받는다)
     const attach = list.length === 0 ? undefined : list.length === 1 ? list[0] : list;
-    // 서버는 빈 질문을 받지 않는다. 증거만 내밀면 짧은 말을 붙인다.
-    const q = question.trim() || "이것 좀 보세요.";
+    const q = question.trim();
     const fingerprint = JSON.stringify(["q", suspectId, q, clueIds]);
     const body = { npc: suspectId, question: q, attach, requestId: requestId(fingerprint) };
     const r = await api<{ status: "accepted" | "clarify" | "rejected"; turn?: ServerTurn; message?: string; remaining: number; used?: number; thought?: string }>("/api/question", body).catch(markClosed);

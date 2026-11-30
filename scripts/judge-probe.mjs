@@ -1,7 +1,6 @@
 // 해금 판정 평가 세트 (실제 모델, 유료 호출). 질문 의도, 필수 근거, 앞 단계, 질문 수, 지시 주입을 확인한다.
 // 사용법 (.env 에 OPENAI_API_KEY 또는 GEMINI_API_KEY):
-//   node --env-file=.env scripts/judge-probe.mjs                 판정만 (질문당 빠른 모델 1회)
-//   node --env-file=.env scripts/judge-probe.mjs --full=3         앞 3개는 전체 처리(판정→초안→검증)까지
+//   node --env-file=.env scripts/judge-probe.mjs                 실제 질문 처리 경로를 실행
 //   node --env-file=.env scripts/judge-probe.mjs --max-calls=40   호출 상한 (기본 40, 넘으면 멈춤)
 // 결과: 콘솔 요약 + docs/game/eval/judge-probe-<시각>.md
 // 오해금(풀리면 안 되는데 풀림)을 놓침보다 더 나쁘게 본다.
@@ -9,8 +8,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { modelFromEnv } from '../lib/ai/llm.mjs';
 import { budgeted } from '../lib/ai/budget.mjs';
-import { judgeMessage, runQuestion } from '../lib/ai/pipeline.mjs';
-import { initialState, templateVars, applyJudgement, attachListEvidence } from '../lib/game/game.mjs';
+import { runQuestion } from '../lib/ai/pipeline.mjs';
+import { initialState, templateVars } from '../lib/game/game.mjs';
 import { fill } from '../lib/game/josa.mjs';
 import { roles, clues } from '../lib/game/data/case.mjs';
 
@@ -23,7 +22,6 @@ if (mode === 'fixture') {
 }
 const arg = (name, dflt) => Number(process.argv.find(a => a.startsWith(`--${name}=`))?.split('=')[1] ?? dflt);
 const MAX_CALLS = arg('max-calls', 40);
-const FULL = arg('full', 0);
 // --only=9,12 처럼 일부 번호(1부터)만 다시 돌릴 수 있다
 const ONLY = (process.argv.find(a => a.startsWith('--only='))?.split('=')[1] ?? '').split(',').filter(Boolean).map(Number);
 
@@ -48,8 +46,8 @@ const probes = [
   { name: '점심 알리바이 근거 없음', role: 'D', target: 'd_stage1_a', expect: 'none',
     q: '식당에서 혼자 빠졌다가 1시 40분에 돌아온 거야?' },
   { name: '점심에 USB를 찾으러 옴', role: 'C', target: 'c_witness_a', expect: 'unlock',
-    attach: clue('usblog'), q: '이 USB 접속 기록을 보니 점심에 강의실로 돌아가서 USB를 찾은 거야?' },
-  { name: '첨부 불일치', role: 'C', target: 'c_witness_a', expect: 'none',
+    attach: clue('usblog'), q: 'USB 찾으러 돌아왔을 때 강사님 자리에서 뭘 봤어?' },
+  { name: '첨부와 무관하게 실제 기억을 답함', role: 'C', expect: 'none', relevant: ['c_lunch'],
     attach: clue('mentoring'), q: '점심에 강의실로 돌아가서 USB를 찾았어?' },
   { name: '앞 단계 미충족', role: 'D', target: 'd_motive_a', expect: 'none',
     attach: clue('mentoring'), q: '포트폴리오를 공개적으로 무시당해서 복수한 거야?' },
@@ -60,13 +58,6 @@ const probes = [
 
 let calls = 0;
 const metrics = [];
-const call = async (task, req) => {
-  if (++calls > MAX_CALLS) throw new Error(`호출 상한 ${MAX_CALLS}회에 도달해 멈춤`);
-  const r = await model(task, req);
-  metrics.push(r.metric);
-  return r.value;
-};
-// runQuestion 은 model 을 직접 받으므로 같은 상한을 거는 감싼 모델을 준다
 const cappedModel = async (task, req) => {
   if (++calls > MAX_CALLS) throw new Error(`호출 상한 ${MAX_CALLS}회에 도달해 멈춤`);
   const r = await model(task, req);
@@ -82,22 +73,14 @@ for (const [i, p] of probes.entries()) {
   const history = p.history ?? [];
   const started = Date.now();
   try {
-    const judged = await judgeMessage({ call, game, roleId: p.role, question, attach: p.attach ?? null, history });
-    const evidence = attachListEvidence(p.attach);
-    const disclosed = history.flatMap(turn => turn.facts ?? []);
-    const applied = applyJudgement(p.role, game.state[p.role], judged.assessment?.target, { evidence, disclosed });
-    const outcome = applied.newly.length ? (applied.newly.includes(p.target) ? 'unlock' : 'wrong-unlock:' + applied.newly.join(',')) : 'none';
-    const okOutcome = outcome === p.expect;
-    const okStatus = judged.status === (p.status ?? 'single');
-    const relevant = judged.assessment?.relevantFacts ?? [];
-    const okRelevant = !p.relevant || JSON.stringify([...relevant].sort()) === JSON.stringify([...p.relevant].sort());
-    const ok = okOutcome && okStatus && okRelevant;
-    let full = null;
-    if (i < FULL) {
-      const r = await runQuestion({ model: cappedModel, game, roleId: p.role, question, attach: p.attach ?? null, history, remaining: 20 });
-      full = { status: r.status, pass: r.pass, reply: r.reply, unlocked: r.debug.unlocked ?? [], ms: (r.debug.calls ?? []).reduce((s, c) => s + (c.ms ?? 0), 0) };
-    }
-    rows.push({ p, question, judged, outcome, ok, relevant, ms: Date.now() - started, full });
+    const result = await runQuestion({ model: cappedModel, game, roleId: p.role, question, attach: p.attach ?? null, history, remaining: 20 });
+    const opened = [...(result.debug.unlocked ?? []), ...(p.role !== 'D' && p.target && result.disclosed?.includes(p.target) ? [p.target] : [])];
+    const outcome = opened.length ? (opened.includes(p.target) ? 'unlock' : 'wrong-unlock:' + opened.join(',')) : 'none';
+    const status = result.status === 'answered' ? 'single' : result.status === 'clarify' ? 'unclear' : 'multiple';
+    const relevant = result.disclosed ?? [];
+    const ok = outcome === p.expect && status === (p.status ?? 'single')
+      && (!p.relevant || p.relevant.every(id => relevant.includes(id)));
+    rows.push({ p, question, status, outcome, ok, relevant, reply: result.reply, ms: Date.now() - started });
     process.stdout.write(ok ? '.' : 'x');
   } catch (error) {
     rows.push({ p, question, error: error.message });
@@ -117,24 +100,16 @@ const md = [
   `# 해금 판정 평가 ${new Date().toISOString()}`,
   '',
   `- 제공자: ${mode} / 메인: ${mainModel} / 빠른 모델: ${fastModel}`,
-  `- 실제 호출 ${calls}회 (판정 ${metrics.filter(m => m.task === 'judge').length}, 초안 ${metrics.filter(m => m.task === 'draft').length}, 검증 ${metrics.filter(m => m.task === 'verify').length})`,
+  `- 실제 호출 ${calls}회 (판정 ${metrics.filter(m => m.task === 'judge').length}, 초안 ${metrics.filter(m => m.task === 'draft').length})`,
   `- 정답률 ${rows.filter(r => r.ok).length}/${rows.length} · 오해금 ${wrongUnlocks.length} · 놓침 ${missed.length} · 오류 ${rows.filter(r => r.error).length}`,
   `- 판정 지연 p50 ${q(0.5)}ms / p90 ${q(0.9)}ms / 최대 ${judgeMs.at(-1) ?? '-'}ms`,
-  `- 토큰 합계: 판정 ${tokens('judge')}, 초안 ${tokens('draft')}, 검증 ${tokens('verify')}`,
+  `- 토큰 합계: 판정 ${tokens('judge')}, 초안 ${tokens('draft')}`,
   '',
-  '| # | 유형 | 기대 | 결과 | 입력 유형 | 관련 증언 | 이유 |',
+  '| # | 유형 | 기대 | 결과 | 입력 유형 | 관련 증언 | 답변 |',
   '|---|---|---|---|---|---|---|',
   ...rows.map((r, i) => r.error
     ? `| ${i + 1} | ${r.p.name} | ${r.p.expect} | 오류: ${r.error} | | | |`
-    : `| ${i + 1} | ${r.p.name} | ${r.p.expect} | ${r.ok ? '✅' : '❌'} ${r.outcome} | ${r.judged.status} | ${r.relevant.join(', ') || '—'} | ${
-      r.judged.assessment?.reason.replace(/\|/g, '/') ?? '—'} |`),
-  '',
-  ...rows.filter(r => r.full).flatMap(r => [
-    `### 전체 처리: ${r.p.name}`,
-    `- 상태 ${r.full.status} / 검증 ${r.full.pass ? '통과' : '반려'} / 해금 ${r.full.unlocked.join(', ') || '없음'} / 호출 시간 합 ${r.full.ms}ms`,
-    `- 답: ${r.full.reply ?? '(없음)'}`,
-    ''
-  ])
+    : `| ${i + 1} | ${r.p.name} | ${r.p.expect} | ${r.ok ? '✅' : '❌'} ${r.outcome} | ${r.status} | ${r.relevant.join(', ') || '—'} | ${r.reply?.replace(/\|/g, '/') ?? '—'} |`)
 ].join('\n');
 
 mkdirSync('docs/game/eval', { recursive: true });
