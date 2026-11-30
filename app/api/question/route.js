@@ -161,7 +161,6 @@ export async function POST(request) {
       typeof requestId !== "string" ||
       !/^[a-zA-Z0-9_-]{8,100}$/.test(requestId) ||
       typeof input.question !== "string" ||
-      !input.question.trim() ||
       input.question.length > MAX_INPUT
     ) {
       throw new GameHttpError(
@@ -176,6 +175,9 @@ export async function POST(request) {
     // 첨부 모양을 먼저 확인해야, 잘못된 첨부가 예전 응답의 재생으로 새지 않는다.
     // 첨부는 하나(객체) 또는 함께 내민 여러 개(배열, 최대 MAX_ATTACH_PER_MESSAGE 개, 같은 증거 중복 불가)
     const attachInput = readAttachInput(input.attach);
+    if (!question && !attachInput.length) {
+      throw new GameHttpError(400, "질문을 입력하거나 증거를 첨부해 주세요.");
+    }
 
     // 첨부 하나면 예전과 같은 지문이 나온다 (배포 전후 같은 요청의 재생이 깨지지 않게)
     const attachKey = attachInput.length
@@ -214,7 +216,7 @@ export async function POST(request) {
     // 차단(휴면 만료·관리자)된 방은 질문을 받지 않는다 (410 + 속마음 + closed)
     await checkRoom(db, game);
 
-    if (game.remaining <= 0) {
+    if (game.remaining <= 0 && question) {
       throw new GameHttpError(409, say("noQuestionsLeft", game.revision));
     }
 
@@ -233,7 +235,7 @@ export async function POST(request) {
           : attachList;
     const history = await db.turnsOf(game.id, npc);
 
-    // 6. 질문 처리 (해금 판정 → 메인 모델 1회 → 답변 검증)
+    // 6. D에게 증거를 내밀며 묻는 경우만 질문 해석을 먼저 한다.
     const { model } = modelFromEnv(env);
 
     const answer = await runQuestion({

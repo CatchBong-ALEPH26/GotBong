@@ -787,6 +787,23 @@ test('증거 함께 내밀기: 최대 3개를 한 질문에, 질문 수만큼만
   assert.equal((await request('question', { ...body, attach: [usb, usblog] })).code, 409);
 });
 
+test('증거만 제시하는 요청은 질문 없이 저장되고 20회를 다 쓴 뒤에도 차감하지 않는다', async t => {
+  const { request, ask, fixCast } = start(t);
+  await request('session');
+  fixCast();
+  await request('investigate', { spot: 'pc-chrome' });
+  for (let i = 0; i < 20; i++) {
+    const response = await ask('kim', '지금 몇 시야?');
+    assert.equal(response.data.remaining, 19 - i);
+  }
+  const response = await ask('kim', '', { type: 'clue', id: 'shortcut' });
+  assert.equal(response.data.status, 'accepted');
+  assert.equal(response.data.used, 0);
+  assert.equal(response.data.remaining, 0);
+  assert.equal(response.data.turn.question, '');
+  assert.equal((await ask('kim', '지금 몇 시야?')).code, 409);
+});
+
 test('질문 차감: 차감 없는 응답이 연속 3번이면 다음 응답은 1회 차감', async t => {
   const { request, ask, fixCast } = start(t);
   await request('session');

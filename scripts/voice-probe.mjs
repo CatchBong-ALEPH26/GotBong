@@ -42,7 +42,7 @@ async function ask(person, role, kind, q) {
     tier: 'main', maxTokens: 400,
     system: P.draftSystem(game, role),
     user: P.draftUser({ game, roleId: role, view, history: [], attachment: null, kind, repeat: false, question: q, questions: [q] }),
-    schema: P.DRAFT_SCHEMA
+    schema: P.dialogueSchema([...view.active, ...view.fresh])
   });
   console.log(`  [${characters[person].name} / ${roles[role].title}] → ${r.value.reply}`);
 }

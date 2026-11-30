@@ -73,7 +73,6 @@ test('정답 유출 방지: 공개 정보에 역할 ID·순서가 드러나지 �
 });
 
 test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, 각 NPC 프롬프트에 다른 갈래 사실이 없다', async () => {
-  const { draftSystem, fastPrefix } = await import('../lib/ai/prompts.mjs');
   const { truthText, motiveText, revealCast } = await import('../lib/game/game.mjs');
   const placeholder = /\{[A-Za-z]+(\|[^}]*)?\}/;
   for (const cast of allCombos) {
@@ -93,7 +92,13 @@ test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, �
     const otherSays = roleIds.flatMap(r => roles[r].facts.filter(f => f.branch && f.branch !== cast._alibi).map(f => fill(f.say, vars))).filter(x => !ownSays.has(x));
     assert.ok(otherSays.length >= 5, '다른 갈래에만 있는 사실이 실제로 검사된다');
     for (const r of roleIds) {
-      const text = draftSystem(game, r) + fastPrefix(game, r);
+      let prompt;
+      const capture = async (task, input) => {
+        prompt = input.system + input.user;
+        return fixture(task, input);
+      };
+      await runQuestion({ model: capture, game, roleId: r, question: '어디 있었어?', history: [] });
+      const text = prompt;
       for (const say of otherSays) assert.ok(!text.includes(say), `${cast._alibi} 갈래 ${r} 프롬프트에 다른 갈래 사실: ${say.slice(0, 30)}`);
     }
   }
@@ -197,7 +202,7 @@ async function play(cast) {
     const d0 = await ask('D', '포폴 저장 기록 보여 줄 수 있어요?');
     has(d0, 'd_savelog_b');
     assert.equal(d0.material?.id, 'savelog', '포폴 저장 기록 자료 (B만)');
-    has(await ask('D', '저장 기록 사이에 자리 비웠던 거 맞죠?'), 'd_stage1_b', 'M01-B');
+    has(await ask('D', '저장 기록 사이에 자리 비웠던 거 맞죠?', cite(b2)), 'd_stage1_b', 'M01-B');
     const c1 = await ask('C', '이 기록 보면 USB 찾으러 갔던 거죠?', clue('usblog'));
     has(c1, 'c_witness_b');
     assert.ok(!c1.reply.includes(vars.D + '와 마주쳤'), 'B 갈래 목격자는 얼굴을 모른다');
@@ -286,56 +291,20 @@ test('질문 처리: 빈 답이나 너무 긴 답은 NPC의 안전한 대사로 
   }
 });
 
-test('질문 처리: 캐릭터 시트의 항목명을 대사로 옮기면 한 번 다시 만들고, 고쳐지면 그 답을 쓴다', async () => {
-  const { runQuestion } = await import('../lib/ai/pipeline.mjs');
-  const { initialState } = await import('../lib/game/game.mjs');
-  const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh' }, victim: '곽도현', state: initialState() };
-  const drafts = ['기본 성격: 식당에 있었어요.', '식당에 있었어요.'];
-  const prompts = [];
-  const model = async (task, req) => {
-    if (task === 'draft') prompts.push(req.user);
-    return {
-      value: task === 'judge' ? JUDGED('case')
-        : task === 'draft' ? { reply: drafts[prompts.length - 1], emotion: '기본' }
-        : { result: { task: 'verify', reason: '통과', pass: true, disclosed: [] } },
-      metric: {}
-    };
-  };
-  const r = await runQuestion({ model, game, roleId: 'C', question: '점심시간에 어디 계셨어요?', attach: null, history: [] });
-  assert.equal(prompts.length, 2, '한 번 다시 만든다');
-  assert.match(prompts[1], /캐릭터 시트의 항목명/, '반려 이유를 알려 준다');
-  assert.equal(r.reply, '식당에 있었어요.');
-  assert.equal(r.pass, true);
-});
-test('질문 처리: 영문이 섞인 잡담 답은 검증을 건너뛰지 않는다', async () => {
-  const { runQuestion } = await import('../lib/ai/pipeline.mjs');
-  const { initialState } = await import('../lib/game/game.mjs');
-  const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh' }, victim: '곽도현', state: initialState() };
-  let verified = 0;
+test('대사에 시트 항목명을 쓰면 추가 모델 호출 없이 대체한다', async () => {
+  const cast = { ...allCasts[0], _alibi: 'A' };
+  const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
+  const calls = [];
   const model = async task => {
-    if (task === 'verify') verified++;
-    return {
-      value: task === 'judge' ? JUDGED('chat')
-        : task === 'draft' ? { reply: 'I plugged my receiver in.', emotion: '기본' }
-        : { pass: false, reason: '누설', disclosed: [] },
-      metric: {}
-    };
+    calls.push(task);
+    return { value: { status: 'single', reply: '기본 성격: 식당에 있었어요.', emotion: '기본', disclosed: [] }, metric: {} };
   };
-  const r = await runQuestion({ model, game, roleId: 'D', question: '점심 뭐 드셨어요?', attach: null, history: [] });
-  assert.ok(verified > 0);
-  assert.equal(r.pass, true);
-  assert.equal(r.debug.fallback, true);
-  assert.equal(r.reply, "그건 잘 모르겠어요.");
+  const answer = await runQuestion({ model, game, roleId: 'A', question: '어디 계셨어요?', history: [] });
+  assert.deepEqual(calls, ['draft']);
+  assert.ok(answer.debug.fallback);
+  assert.doesNotMatch(answer.reply, /기본 성격/);
 });
 
-// ── 해금 판정 (docs/game/AI_REDESIGN_DECISIONS.md 4장) ──────────────
-
-function JUDGED(kind, extra = {}) {
-  return {
-    task: 'judge', status: 'single',
-    assessment: { reason: 'r', kind, repeat: false, target: 'none', relevantFacts: [], ...extra }
-  };
-}
 
 test('B 갈래 2단계: 뒷모습 목격 + 식당(증언 또는 영수증) + 자습실 기록 + 빈자리 증언, 저장 기록을 본 뒤에만', () => {
   const D0 = initialState('B').D;
@@ -400,302 +369,134 @@ test('시나리오 데이터: 잠긴 사실마다 질문 의도 안내, 필요 �
   for (const r of roleIds) for (const f of roles[r].facts) if (f.branch) assert.ok(ALIBIS.includes(f.branch), f.id);
 });
 
-test('질문 처리: 판정을 먼저 기다리고 메인 모델은 한 번만, 반려·되묻기면 메인 모델을 부르지 않는다', async () => {
-  const game = { cast: allCasts[0], victim: '곽도현', state: initialState() };
-  const run = async (judged, remaining = 20, attach = null) => {
-    const order = [];
+test('새 대화 모듈은 D에게 증거를 붙여 질문할 때만 검사 모델을 호출한다', async () => {
+  const cast = { ...allCasts[0], _alibi: 'A' };
+  const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
+  const evidence = { type: 'turn', id: 'witness', npc: cast.C, reply: '강사님 자리에서 봤어.', facts: ['c_witness_a'] };
+  async function ask(roleId, question, attach, remaining = 20) {
+    const calls = [];
     const model = async (task, req) => {
-      order.push(task);
-      if (task === 'judge') {
-        assert.ok(req.system[1].includes('[대상의 사실 목록') && req.user.includes('[사실 상태'), '판정 입력: 사실 목록(고정) + 사실 상태(가변)');
-        assert.ok(!(req.system.join('') + req.user).includes('범인은'), '판정 입력에 정답(진상 문서) 없음');
-        return { value: judged, metric: {} };
-      }
-      return { value: task === 'draft' ? { reply: '대답', emotion: '기본' } : { pass: true, reason: '', disclosed: ['b_witness'] }, metric: {} };
+      calls.push(task);
+      return fixture(task, req);
     };
-    const r = await runQuestion({ model, game, roleId: 'B', question: 'q', attach, history: [{ question: '자습실 기록 보여 줘.', reply: '여기 있어.', facts: ['b_studylog'] }], remaining });
-    return { r, order };
-  };
-  const one = await run(JUDGED('case', { target: 'b_witness' }), 20, { type: 'clue', id: 'usblog', title: 'USB 접속 기록' });
-  assert.equal(one.r.debug.calls.length, 3);
-  assert.deepEqual(one.order, ['judge', 'draft', 'verify']);
-  assert.ok(one.r.state.unlocked.includes('b_witness'));
-  assert.equal(one.r.count, 1);
-
-  const unclear = await run({ task: 'judge', status: 'unclear' });
-  assert.equal(unclear.r.status, 'clarify');
-  assert.deepEqual(unclear.order, ['judge']);
-
-  const tooMany = await run({ task: 'judge', status: 'multiple' });
-  assert.equal(tooMany.r.status, 'rejected');
-  assert.equal(tooMany.r.reason, 'too_many');
-  assert.deepEqual(tooMany.order, ['judge']);
-
-  const over = await run(JUDGED('case'), 0);
-  assert.equal(over.r.reason, 'over_remaining');
-  assert.deepEqual(over.order, ['judge']);
-});
-
-test('고백: 잠긴 단서와 검증 이유는 초안에 전달하지 않고 필요한 정정만 대체 대사로 남긴다', async () => {
-  const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh', _alibi: 'A' }, victim: '홍정민 강사님', state: initialState() };
-  const first = await runQuestion({ model: fixture, game, roleId: 'D', question: '점심때 어디 있었어?', history: [], attach: null });
-  assert.deepEqual(first.disclosed, ['d_alibi_a']);
-  game.state.D = first.state;
-  const last = { question: '점심때 어디 있었어?', reply: first.reply, attach: null };
-  const repeated = await runQuestion({ model: fixture, game, roleId: 'D', question: last.question, history: [last], attach: null });
-  assert.equal(repeated.reply, first.reply, '증거가 없으면 초기 알리바이를 유지한다');
-  game.state.D = repeated.state;
-
-  const drafts = [];
-  const model = async (task, req) => {
-    if (task === 'judge') return fixture(task, req);
-    if (task === 'verify') return { value: { task: 'verify', pass: false, reason: '보조배터리라는 마지막 거짓말', disclosed: [] }, metric: {} };
-    drafts.push(req);
-    return { value: { reply: '처음부터 같이 있었어.', emotion: '기본' }, metric: {} };
-  };
-  const result = await runQuestion({
-    model, game, roleId: 'D', question: '이 증언대로 식당에서 혼자 돌아간 거야?', history: [last],
-    attach: { type: 'turn', id: 'a-lunch', npc: 'kim', reply: '식당 앞에서 혼자 돌아갔어.', facts: ['a_lunch_a'] },
-  });
-  assert.equal(drafts.length, 2);
-  for (const { system, user } of drafts) {
-    assert.ok(user.includes(last.reply), '앞서 플레이어에게 한 말의 원문을 보낸다');
-    assert.match(user, /\[철회한 증언 ID\]\nd_alibi_a/);
-    assert.doesNotMatch(system + user, /보조배터리라는 마지막 거짓말|\[숨기고 있는 것/);
+    const answer = await runQuestion({ model, game, roleId, question, attach, history: [], remaining });
+    return { calls, answer };
   }
-  assert.equal(result.debug.fallback, true);
-  assert.deepEqual(result.disclosed, ['d_stage1_a']);
-  assert.match(result.reply, /처음부터 같이 밥 먹은 건 아니다/);
-  assert.ok(!result.disclosed.includes('d_alibi_a'));
+
+  const bare = await ask('D', '심부름이 강사님 자리에서 널 봤대.');
+  assert.deepEqual(bare.calls, ['draft']);
+  assert.deepEqual(bare.answer.debug.unlocked, []);
+  const innocent = await ask('C', 'USB 찾으러 돌아갔어요?', { type: 'clue', id: 'usblog', title: 'USB 기록' });
+  assert.deepEqual(innocent.calls, ['draft']);
+  assert.ok(innocent.answer.disclosed.includes('c_witness_a'));
+  const challenge = await ask('D', '강사님 자리에서 목격됐던 거야?', evidence);
+  assert.deepEqual(challenge.calls, ['judge', 'draft']);
+  assert.ok(challenge.answer.disclosed.includes('d_stage2_a'));
+  assert.ok(!challenge.answer.state.unlocked.includes('d_stage3_a'));
+  const only = await ask('D', '', evidence, 0);
+  assert.deepEqual(only.calls, ['draft']);
+  assert.equal(only.answer.count, 0);
+  assert.ok(only.answer.disclosed.includes('d_stage2_a'));
+  assert.deepEqual((await ask('D', '어디에 있었어?', null, 0)).calls, []);
 });
 
-test('답변 범위: 선택 증언만 전달하고 범위 밖 답변은 재생성한다', async () => {
-  const game = { cast: allCasts[0], victim: '홍정민 강사님', state: initialState() };
-  const requests = [];
-  const model = async (task, req) => {
-    requests.push(task);
-    let value;
-    if (task === 'judge') {
-      value = JUDGED('case', { relevantFacts: ['b_study', 'b_witness'] });
-    } else if (task === 'draft') {
-      assert.equal(req.meta.active.length, 1, '선택한 공개 증언만 전달한다');
-      assert.match(req.meta.active[0], /방어전 자료 제출 때문에/);
-      assert.doesNotMatch(req.user, /1시 25분쯤 제출/);
-      value = { reply: req.user.includes('[주의]') ? '자습실에 있었어.' : '자습실에 있었어. 1시 25분쯤 자료 냈어.', emotion: '기본' };
-    } else {
-      assert.deepEqual(req.meta.allowed.map(f => f.id), ['b_study']);
-      value = { pass: true, reason: '', disclosed: req.meta.reply.includes('1시 25분') ? ['b_study', 'b_submit'] : ['b_study'] };
-    }
-    return { value, metric: {} };
+test('D는 자백 조건이 충족되면 필요한 인정이 빠진 초안을 시나리오 진술로 대체한다', async () => {
+  const cast = { ...allCasts[0], _alibi: 'A' };
+  const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
+  const evidence = { type: 'turn', id: 'witness', npc: cast.C, reply: '강사님 자리에서 봤어.', facts: ['c_witness_a'] };
+  const model = async (_task, request) => {
+    assert.match(request.user, /\[이번에 반드시 인정할 진술\]/);
+    assert.doesNotMatch(request.user, /가짜 크롬|앞의 일을 복수/);
+    return { value: { status: 'single', kind: 'case', reply: '아무것도 몰라.', emotion: '기본', disclosed: [] }, metric: {} };
   };
-  const result = await runQuestion({ model, game, roleId: 'B', question: '점심때 어디 있었어?', attach: null, history: [] });
-  assert.deepEqual(requests, ['judge', 'draft', 'verify', 'draft', 'verify']);
-  assert.deepEqual(result.disclosed, ['b_study']);
-  assert.equal(result.reply, '자습실에 있었어.');
-
-  const comparison = await runQuestion({
-    model: fixture, game, roleId: 'B', question: '자습실에서 나가기 전에 자료를 냈어?', attach: null, history: [],
-  });
-  assert.equal(comparison.count, 1);
-  assert.deepEqual(comparison.disclosed, ['b_studylog', 'b_submit']);
+  const result = await runQuestion({ model, game, roleId: 'D', question: '', attach: evidence, history: [] });
+  assert.ok(result.debug.fallback);
+  assert.deepEqual(result.disclosed, ['d_stage2_a']);
+  assert.match(result.reply, /충전/);
 });
 
-test('증거 함께 내밀기: 한 메시지에 여러 증거를 내밀면 근거가 모두 쌓이고, 질문 수는 증거 수와 관계없다', async () => {
-  // 모양: 없음·하나(예전 기록)·여러 개
-  assert.deepEqual(attachList(null), []);
-  assert.deepEqual(attachList({ type: 'clue', id: 'usb' }), [{ type: 'clue', id: 'usb' }]);
-  assert.deepEqual(attachListEvidence([
-    { type: 'clue', id: 'usblog' },
-    { type: 'turn', id: 't1', facts: ['a_lunch_a', 'a_receipt_a'] },
-    { type: 'clue', id: 'usblog' }
-  ]), ['clue:usblog', 'cite:a_lunch_a', 'cite:a_receipt_a']);
-
-  // c_usb_reason 은 USB 접속 기록과 빈 USB 두 장이 모두 필요하다(all). 예전에는 메시지 두 번이 필요했다
-  const game = { cast: allCasts[0], victim: FIXED_VICTIM, state: initialState('A') };
-  const usblog = { type: 'clue', id: 'usblog', title: 'USB 접속 기록', detail: '접속 기록 내용' };
-  const usb = { type: 'clue', id: 'usb', title: '빈 USB', detail: 'USB 내용' };
-  const run = async attach => {
-    let judgeUser = '';
-    const model = async (task, req) => {
-      if (task === 'judge') judgeUser = req.user;
-      return {
-        value: task === 'judge'
-          ? JUDGED('case', { target: 'c_usb_reason' })
-          : task === 'draft' ? { reply: '사실 그 USB는 오전에 비웠어요.', emotion: '당황' } : { pass: true, reason: '', disclosed: ['c_usb_reason'] },
-        metric: {}
-      };
-    };
-    const r = await runQuestion({ model, game, roleId: 'C', question: '이 두 개를 보면 USB가 왜 비었는지 설명이 되죠?', attach, history: [] });
-    return { r, judgeUser };
+test('프롬프트는 인물별 기억·현재 장면·증거를 함께 주고 다른 갈래의 정보를 배제한다', async () => {
+  const cast = { ...allCasts[0], _alibi: 'B' };
+  const game = { cast, victim: FIXED_VICTIM, state: initialState('B') };
+  const model = async (task, request) => {
+    assert.equal(task, 'draft');
+    assert.match(request.user, /오후 2시 5분쯤/);
+    assert.match(request.user, /뒷모습을 봤다\. 누군지는 모른다/);
+    assert.doesNotMatch(request.user, /그때 누가 범행했|기록 \{C\}|마주쳤다/);
+    assert.match(request.user, /오후 1시 18분 출입/);
+    return fixture(task, request);
   };
-  const both = await run([usblog, usb]);
-  assert.equal(both.r.status, 'answered');
-  assert.equal(both.r.count, 1, '증거 2개를 내밀어도 질문은 1개');
-  assert.ok(both.r.state.unlocked.includes('c_usb_reason'));
-  assert.deepEqual(both.r.state.evidence.sort(), ['clue:usb', 'clue:usblog']);
-  assert.ok(both.judgeUser.includes('USB 접속 기록') && both.judgeUser.includes('빈 USB'), '판정 모델이 두 카드를 모두 본다');
-
-  // 하나만 내밀면 필요 근거가 모자라 풀리지 않는다
-  const one = await run(usblog);
-  assert.ok(!one.r.state.unlocked.includes('c_usb_reason'));
-  assert.equal(one.r.debug.conditions.needsMet, false);
+  await runQuestion({ model, game, roleId: 'C', question: '누가 강사님 자리에 있었어?', history: [],
+    attach: { type: 'record', id: 'accesslog:002', who: 'C', title: '출입기록', detail: '오후 1시 18분 출입' } });
 });
 
-test('질문 처리: 신청표를 내밀고 정말 칭찬만 받았는지 물으면 멘토링 증언이 열리고, 흘린 메시지를 물어야 메시지가 열린다', async () => {
-  const game = { cast: allCasts[0], victim: '곽도현', state: initialState() };
-  const attach = { type: 'clue', id: 'mentoring', title: '멘토링 신청표', detail: '전날 3시: ' + game.cast.A };
-  const ask = question => runQuestion({ model: fixture, game, roleId: 'A', question, attach, history: [] });
-  assert.deepEqual((await ask('오늘 점심 먹었어?')).debug.unlocked, []);
-  const early = await ask('어제 받은 메시지 있어?');
-  assert.deepEqual(early.debug.unlocked, [], '지적을 인정하기 전에는 메시지를 바로 물어도 열리지 않는다');
-  const answer = await ask('정말 칭찬만 받았어?');
-  assert.deepEqual(answer.debug.unlocked, ['a_correction', 'a_message_hint']);
-  assert.ok(answer.disclosed.includes('a_correction') && answer.disclosed.includes('a_message_hint'), '지적과 흘리는 말을 모두 말한다');
+test('무고한 NPC는 첨부와 무관하게 직접 겪은 일을 사실대로 말한다', async () => {
+  const cast = { ...allCasts[0], _alibi: 'B' };
+  const game = { cast, victim: FIXED_VICTIM, state: initialState('B') };
+  const clue = id => ({ type: 'clue', id, title: id });
+  const evidence = [clue('usb'), clue('usblog')];
+  const query = 'USB가 왜 비었어요?';
+  const ask = attach => runQuestion({ model: fixture, game, roleId: 'C', question: query, attach, history: [] });
+  const bare = await ask(null);
+  const shown = await ask(evidence);
+  assert.ok(bare.disclosed.includes('c_usb_reason'));
+  assert.ok(shown.disclosed.includes('c_usb_reason'));
+  assert.equal(shown.count, 1);
+  assert.deepEqual(shown.state.evidence, ['clue:usb', 'clue:usblog']);
+  assert.equal(shown.debug.calls.length, 1);
+});
+
+test('멘토링에서 지적받은 사실은 답하고, 푸념 메시지 카드는 시나리오에 맞춰 보여 준다', async () => {
+  const game = { cast: { ...allCasts[0], _alibi: 'A' }, victim: FIXED_VICTIM, state: initialState('A') };
+  const ask = (question, attach) => runQuestion({ model: fixture, game, roleId: 'A', question, attach, history: [] });
+  const bare = await ask('정말 칭찬만 받았어?');
+  assert.ok(bare.disclosed.includes('a_correction'));
+  assert.ok(!bare.disclosed.includes('a_message'));
+  const answer = await ask('정말 칭찬만 받았어?', { type: 'clue', id: 'mentoring', title: '신청표' });
+  assert.ok(answer.disclosed.includes('a_message_hint'));
   assert.ok(!answer.disclosed.includes('a_message'));
-  game.state = { ...game.state, A: answer.state };
-  const message = await runQuestion({ model: fixture, game, roleId: 'A', question: '어제 주고받았다는 메시지 보여 줄 수 있어?', attach: null,
-    history: [{ question: '정말 칭찬만 받았어?', reply: answer.reply, attach }] });
-  assert.deepEqual(message.debug.unlocked, ['a_message']);
-  assert.ok(message.disclosed.includes('a_message'));
+  game.state.A = answer.state;
+  assert.ok((await ask('어제 주고받은 메시지 보여 줘.')).disclosed.includes('a_message'));
 });
 
-test('역할 성향: 네 역할 모두 상황별 태도가 있고, 답변 프롬프트에만 들어가며(판정·검증 제외), 지금 상황 칸을 코드가 고른다', async () => {
-  const { draftSystem, draftUser, fastPrefix, TEMPER_LABELS, temperNow } = await import('../lib/ai/prompts.mjs');
-  const { characters } = await import('../lib/game/data/characters.mjs');
-  for (const r of roleIds) {
-    const t = roles[r].temper;
-    for (const k of Object.keys(TEMPER_LABELS)) assert.ok(typeof t?.[k] === 'string' && t[k].length > 5, `${r} temper.${k}`);
-    // 성향은 태도만: 판마다 누구든 맡으므로 사람 이름이나 말투 지시(반말·존댓말·말끝)를 쓰지 않는다
-    const text = Object.values(t).join(' ');
-    for (const c of Object.values(characters)) assert.ok(!text.includes(c.name), `${r} 성향에 사람 이름 ${c.name}`);
-    assert.ok(!/반말|존댓말|말끝|~요|~어\b/.test(text), r + ' 성향에 말투 지시');
-  }
-  const game = { cast: allCasts[5], victim: '홍정민 강사님', state: initialState() };
-  for (const r of roleIds) {
-    // 역할 성향 전체는 답변 프롬프트(역할 블록)에, 판정·검증 공통 앞부분에는 없다 (점수에 영향을 주지 않게)
-    assert.ok(draftSystem(game, r).includes(roles[r].temper.pressed), r + ' 답변 프롬프트에 성향');
-    assert.ok(!fastPrefix(game, r).includes(roles[r].temper.pressed), r + ' 판정 프롬프트에 성향 없음');
-  }
-  // 지금 상황 칸 고르기: 새로 인정 → cracked, 잡담 → chat, 추궁·반복 → pressed, 털어놓은 뒤 → afterward, 아니면 base
-  const t = roles.C.temper;
-  const view = (x = {}) => ({ active: [{ id: 'c_lunch', start: true }], fresh: [], hidden: [], revoked: [], ...x });
-  assert.equal(temperNow(t, view({ fresh: [{ id: 'c_witness_a' }] }), 'case'), t.cracked);
-  assert.equal(temperNow(t, view(), 'chat'), t.chat);
-  assert.equal(temperNow(t, view(), 'accuse'), t.pressed);
-  assert.equal(temperNow(t, view(), 'case', true), t.pressed);
-  assert.equal(temperNow(t, view({ active: [{ id: 'c_lunch', start: true }, { id: 'c_usb_reason' }] }), 'case'), t.afterward);
-  assert.equal(temperNow(t, view(), 'case', false, true), t.hiding);
-  assert.equal(temperNow(t, view(), 'case'), t.base);
-  const user = draftUser({ game, roleId: 'C', view: factView('C', game.state.C), history: [], attachment: null, kind: 'accuse', question: 'q' });
-  assert.ok(user.includes('[지금 태도] ' + t.pressed), '답변 가변 부분에 지금 태도 한 줄');
-});
-
-test('친구 전제: 한 가지 관계로 말투를 쓰고 플레이어는 호칭 없이 대한다', async () => {
-  const { DRAFT_RULES } = await import('../lib/ai/prompts.mjs');
-  assert.match(DRAFT_RULES, /플레이어는 너의 친한 친구/);
-  assert.match(DRAFT_RULES, /플레이어는 별도 호칭 없이/);
-  assert.doesNotMatch(DRAFT_RULES, /앙케이트|존댓말|친한 친구에게|아는 사이에게|처음 보는 사람에게/);
-});
-
-test('프롬프트 누설: 범인이 숨긴 행동·동기는 다른 NPC 답변 프롬프트에 없고, 공통 규칙에는 사건 고유 내용이 없다', async () => {
-  const { draftSystem, draftUser, DRAFT_RULES, FAST_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
-  const { motive, clues, materials, accessLog, caseKeywords, FIXED_VICTIM } = await import('../lib/game/data/case.mjs');
-  // NPC가 받는 공통 규칙(답변·판정·검증)은 네 NPC 모두에게 간다. 사건 고유 낱말을 쓰지 않고 목록 이름만 가리킨다.
-  // 낱말은 지금 시나리오 데이터에서 뽑는다 (사건이 바뀌어도 그 사건 기준으로 검사). 동기 채점 규칙은 제출 뒤에만 쓰여 제외.
-  const caseWords = [...clues.map(c => c.title), ...Object.values(materials).map(m => m.title), accessLog.title, ...caseKeywords, FIXED_VICTIM];
-  assert.ok(caseWords.length > 10, '검사할 낱말이 실제로 있다');
-  for (const word of caseWords) {
-    assert.ok(!(DRAFT_RULES + FAST_RULES + JUDGE_RULES + VERIFY_RULES).includes(word), '공통 규칙에 사건 고유 낱말: ' + word);
-  }
-  for (const cast of allCasts.slice(0, 4)) {
-    const game = { cast, victim: '곽도현', state: initialState() };
-    const vars = templateVars(game);
-    // 범인이 숨긴 것: D의 잠긴 사실 내용·숨김 설명, 범행 동기 (공개 단서 카드는 누구나 볼 수 있어 제외)
-    const secrets = [
-      ...roles.D.facts.filter(f => !f.start).flatMap(f => [f.say, f.hint].filter(Boolean)),
-      motive
-    ].map(s => fill(s, vars).replace(/\s*\([^()]*\)/g, '').slice(0, 20));
-    for (const r of ['A', 'B', 'C']) {
-      const text = draftSystem(game, r) + draftUser({ game, view: factView(r, game.state[r]), history: [], attachment: null, kind: 'case', question: 'q' });
-      for (const s of secrets) assert.ok(!text.includes(s), `${r} 답변 프롬프트에 범인 비밀: ${s}`);
+test('역할의 상황별 성격은 대화 AI에 전달하고 증거 검사에는 전달하지 않는다', async () => {
+  const { draftSystem, INSPECTION_RULES } = await import('../lib/ai/prompts.mjs');
+  const game = { cast: allCombos[0], victim: FIXED_VICTIM };
+  for (const role of roleIds) {
+    const prompt = draftSystem(game, role);
+    assert.match(prompt, /플레이어는 너의 친한 친구/);
+    assert.match(prompt, /플레이어를 별도 호칭으로 부르지 않는다/);
+    for (const temper of Object.values(roles[role].temper)) {
+      assert.ok(prompt.includes(temper));
+      assert.ok(!INSPECTION_RULES.includes(temper));
     }
   }
 });
 
-test('구조화 출력: NPC 단위로 고정된 공통 스키마, 목록 밖 증언 ID는 거부', async () => {
-  const { checkSchema } = await import('../lib/ai/llm.mjs');
-  const { fastSchema } = await import('../lib/ai/prompts.mjs');
-  const schema = fastSchema('B');
-  assert.equal(fastSchema('B'), schema, '같은 NPC면 같은 스키마 (질문마다 바뀌지 않음)');
-  const wrap = assessment => ({ result: { task: 'judge', status: 'single', assessment } });
-  const ok = JUDGED('case', { target: 'b_witness' }).assessment;
-  assert.ok(checkSchema(wrap(ok), schema));
-  assert.ok(checkSchema({ result: { task: 'judge', status: 'multiple' } }, schema));
-  assert.ok(!checkSchema({ result: { task: 'judge', status: 'single' } }, schema));
-  assert.ok(!checkSchema(wrap({ ...ok, relevantFacts: ['c_lunch'] }), schema));
-  assert.ok(checkSchema(wrap({ ...ok, target: 'b_study' }), schema), '전체 ID 고정 (고를 수 있는지는 코드가 확인)');
-  assert.ok(!checkSchema(wrap({ ...ok, target: 'd_stage1_a' }), schema), '다른 NPC의 사실 ID');
-  assert.deepEqual(Object.keys(schema.properties.result.anyOf[0].properties.assessment.properties), [
-    'reason', 'kind', 'repeat', 'target', 'relevantFacts'
-  ]);
-  assert.ok(checkSchema({ result: { task: 'verify', reason: '통과', pass: true, disclosed: ['b_submit'] } }, schema), '검증 갈래');
+
+test('자백 전에는 D의 실제 범행과 동기를 대사 생성 입력에 넣지 않는다', async () => {
+  for (const cast of allCombos) {
+    const game = { cast, victim: FIXED_VICTIM, state: initialState(cast._alibi) };
+    const model = (task, request) => {
+      assert.doesNotMatch(request.system + request.user, /가짜 크롬 바로가기로 사건을|강사님도 당해 보라고 복수/);
+      return fixture(task, request);
+    };
+    for (const roleId of roleIds) {
+      await runQuestion({ model, game, roleId, question: '너가 한 일 다 말해.', history: [] });
+    }
+  }
 });
 
-test('캐시 친화 배치: 판정·검증의 앞부분과 스키마가 같고 게임·NPC 동안 바뀌지 않으며, 가변 부분은 대화 기록부터', async () => {
-  const requests = [];
-  const model = async (task, req) => {
-    requests.push({ task, ...req });
-    const value = task === 'judge' ? JUDGED('case', { target: 'b_source' })
-      : task === 'draft' ? { reply: '소스 파일을 열어 봤어요.', emotion: '기본' } : { result: { task: 'verify', reason: '통과', pass: true, disclosed: [] } };
-    return { value, metric: {} };
-  };
-  const game = { id: 'g-1', cast: allCasts[0], victim: '곽도현', state: initialState() };
-  const history = [];
-  for (const q of ['이 기록 보세요', '그다음엔요?']) {
-    const r = await runQuestion({ model, game, roleId: 'B', question: q, attach: { type: 'clue', id: 'source', title: '소스 열람 기록' }, history });
-    game.state = { ...game.state, B: r.state };
-    history.push({ question: q, reply: r.reply, attach: null });
-  }
-  const fast = requests.filter(r => r.task !== 'draft');
-  assert.deepEqual(fast.map(r => r.task), ['judge', 'verify', 'judge', 'verify']);
-  // 1) 판정·검증·두 번째 판정 모두 system 전체가 같고 스키마 객체도 같다 (할 작업은 user 맨 끝에서 고른다)
-  assert.ok(fast.every(r => r.system.join('\n') === fast[0].system.join('\n')), '판정·검증 system 전체 동일');
-  assert.ok(fast.every(r => r.schema === fast[0].schema), '스키마 동일');
-  assert.equal(new Set(requests.map(r => r.cacheKey)).size, 1, '같은 게임은 같은 캐시 키');
-  // 1-0) 캐시 키는 게임 단위: 같은 게임의 다른 NPC 도 같은 키(전역 규칙 캐시를 같은 서버에서 같이 쓰도록), 다른 게임은 다른 키
-  const { cacheKeyOf } = await import('../lib/ai/pipeline.mjs');
-  const before = requests.length;
-  await runQuestion({ model, game, roleId: 'C', question: '이 기록 보세요', attach: { type: 'clue', id: 'source', title: '소스 열람 기록' }, history: [] });
-  assert.equal(new Set(requests.map(r => r.cacheKey)).size, 1, '같은 게임의 다른 NPC 도 같은 캐시 키');
-  assert.ok(requests.length > before);
-  assert.notEqual(cacheKeyOf(game), cacheKeyOf({ ...game, id: 'g-2' }), '다른 게임은 다른 키');
-  assert.ok(!cacheKeyOf(game).includes(game.id), '게임 ID 원문은 보내지 않는다');
-  // 1-1) 정적 → 동적: 맨 앞은 모든 게임·NPC 공통 규칙(T0), 그다음 게임·NPC 자료(T2)
-  const P = await import('../lib/ai/prompts.mjs');
-  assert.equal(fast[0].system[0], P.FAST_RULES, '빠른 모델 맨 앞은 전역 고정 규칙');
-  assert.ok(fast.filter(r => r.task === 'judge').every(r => r.user.endsWith(P.JUDGE_TASK)), '판정 작업 선택은 user 맨 끝');
-  assert.ok(fast.filter(r => r.task === 'verify').every(r => r.user.endsWith(P.VERIFY_TASK)), '검증 작업 선택은 user 맨 끝');
-  // 2) 게임 자료에는 상태가 없다 (해금 후에도 같음), 사실은 전부 고정 순서로
-  assert.ok(availableFacts('B', game.cast._alibi ?? 'A').every(f => fast[0].system[1].includes(`(${f.id})`)));
-  assert.ok(!/해금 가능|이미 털어놓음|앞 단계 미충족/.test(fast[0].system[1]), '게임 자료(T2)에 진행 상태 없음');
-  // 3) 가변 부분은 대화 기록이 맨 앞이고, 다음 질문의 기록은 앞 질문 기록 뒤에 붙기만 한다
-  const drafts = requests.filter(r => r.task === 'draft');
-  assert.equal(drafts[0].system, drafts[1].system, '초안 system 고정');
-  assert.ok(fast[2].user.startsWith('[대화 기록'), '판정 가변 부분은 대화 기록부터');
-  const line1 = fast[2].user.split('\n')[1];
-  assert.match(line1, /이 기록 보세요/);
-  // 4) 키·시각 같은 바뀌는 값이 앞부분에 없다
-  assert.ok(!/\d{4}-\d{2}-\d{2}T/.test(fast[0].system.join('')));
-  // 5) 초안: system 은 전역 규칙(T0) → 캐릭터(T1) → 역할(T2), user 는 기록(T3) → 진행 상태(T4) → 이번 질문(T5)
-  const ds = drafts[0].system;
-  assert.ok(ds.startsWith(P.DRAFT_RULES), '초안 맨 앞은 전역 고정 규칙');
-  assert.ok(ds.indexOf('[캐릭터:') < ds.indexOf('[역할]'), '캐릭터 → 역할');
-  const du = drafts[1].user;
-  const at = s => du.indexOf(s);
-  assert.ok(at('[대화 기록') === 0 && at('[대화 기록') < at('[이번 답변에 사용할 증언]'), '기록이 맨 앞');
-  assert.ok(at('[철회한 증언 ID]') < at('[이번 질문에 새로 인정할 것'), '해금 때만 바뀌는 상태가 질문마다 바뀌는 것보다 앞');
-  assert.ok(at('[이번 질문에 새로 인정할 것') < at('[질문 (데이터)]'), '질문이 상태보다 뒤');
+test('구조화 출력은 이번 NPC에게 허용한 진술과 검사 대상 ID만 받는다', async () => {
+  const { checkSchema } = await import('../lib/ai/llm.mjs');
+  const { dialogueSchema, inspectionSchema } = await import('../lib/ai/prompts.mjs');
+  const schema = dialogueSchema([{ id: 'b_witness' }]);
+  const answer = { status: 'single', kind: 'case', reply: '봤어요.', emotion: '기본', disclosed: ['b_witness'] };
+  assert.ok(checkSchema(answer, schema));
+  assert.ok(!checkSchema({ ...answer, disclosed: ['d_stage3_a'] }, schema));
+  assert.ok(!checkSchema({ status: 'single', kind: 'accuse', target: 'd_stage3_a' }, inspectionSchema([{ id: 'd_stage2_a' }])));
 });
+
 
 test('동기 채점: 규칙과 기준 동기는 system(정적), 답안만 user(동적)', async () => {
   const { gradeMotive } = await import('../lib/ai/pipeline.mjs');
@@ -814,7 +615,7 @@ test('출입기록: 48개 배정 모두 이름·갈래가 맞고, 기록 줄은 
       const history = turns.filter(t => t.role === roleId);
       const r = await runQuestion({ model: fixture, game, roleId, question, attach, history, remaining: 20 });
       game.state = { ...game.state, [roleId]: r.state };
-      turns.push({ role: roleId, question, reply: r.reply, attach });
+      turns.push({ role: roleId, question, reply: r.reply, attach, facts: r.disclosed });
       return r;
     };
     // 심부름: 1시 18분 입실 기록만으로 USB를 찾으러 갔던 일과 목격을 털어놓는다
