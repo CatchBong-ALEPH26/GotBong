@@ -1,12 +1,14 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- 픽셀 물건 그림 */
 import type { ClueForm } from "@/lib/view/types";
 
 /**
  * 단서·자료를 실제 물건 모양으로 그린다 (시나리오 5.3절).
  * window 강사님 모니터의 창 / paper 종이 / object 실물 / phone 스마트폰 화면 / files 개인 PC의 파일 목록.
  * 글은 서버가 준 문장 그대로다. 줄바꿈으로 줄을 나누고, " / "로 칸을 나눈다. "이름: 말"은 스마트폰에서 말풍선이 된다.
+ * image: 실물(object)에 그림이 있으면 USB 모양 대신 그 그림을 놓는다 (보조배터리).
  */
-export function ClueCard({ form, title, text, size = "md" }: { form: ClueForm; title: string; text: string; size?: "sm" | "md" | "lg" }) {
+export function ClueCard({ form, title, text, size = "md", image }: { form: ClueForm; title: string; text: string; size?: "sm" | "md" | "lg"; image?: string }) {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const cells = (l: string) => l.split(" / ");
   const cls = `cc cc-${form} cc-${size}`;
@@ -67,12 +69,16 @@ export function ClueCard({ form, title, text, size = "md" }: { form: ClueForm; t
   if (form === "object")
     return (
       <figure className={cls} aria-label={title}>
+        {image ? (
+          <img className="cc-photo" src={image} alt="" />
+        ) : (
         <div className="cc-usb" aria-hidden="true">
           <span className="cc-usb-plug" />
           <span className="cc-usb-body">
             <span className="cc-usb-sticker">{lines.find((l) => l.includes("스티커"))?.split(":").pop()?.trim() ?? ""}</span>
           </span>
         </div>
+        )}
         <figcaption>
           <b>{title}</b>
           {lines.map((l, i) => (

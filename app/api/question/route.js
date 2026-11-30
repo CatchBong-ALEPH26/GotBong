@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { openD1 } from "../../../lib/server/db-d1.mjs";
 import { characters } from "../../../lib/game/data/characters.mjs";
-import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow } from "../../../lib/game/data/ransomware.mjs";
+import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow, availableFacts } from "../../../lib/game/data/ransomware.mjs";
 import { clues, clueIds } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
 import { roleOf, templateVars, chargeFor, lowFlags, updateLows, MAX_ATTACH_PER_MESSAGE } from "../../../lib/game/game.mjs";
@@ -294,10 +294,13 @@ export async function POST(request) {
 
     const vars = templateVars(game);
     const material = answered ? getMaterial(answer.disclosed, game.cast._alibi, vars, fill, history.map((t) => t.material?.id).filter(Boolean)) : null;
-    const gained = answered && roleId === 'A' && answer.disclosed.includes('a_message')
-      && !(game.cluesFound ?? []).includes('message')
-      ? (() => { const card = clues.find(c=>c.id==='message'); return {id:card.id,title:fill(card.title,vars),detail:fill(card.detail,vars)}; })()
-      : null;
+    // 대화로 얻는 단서 카드: 이번 답에 털어놓은 사실에 gives(카드 id)가 있고 아직 못 얻은 카드면 준다.
+    // ({A}의 푸념 메시지 → message, {D}가 보여 준 보조배터리 → powerbank)
+    const givesId = answered
+      ? availableFacts(roleId, game.cast._alibi ?? 'A').find((f) => f.gives && answer.disclosed.includes(f.id) && !(game.cluesFound ?? []).includes(f.gives))?.gives
+      : undefined;
+    const card = givesId ? clues.find((c) => c.id === givesId) : null;
+    const gained = card ? { id: card.id, title: fill(card.title, vars), detail: fill(card.detail, vars) } : null;
 
     // 8. 클라이언트에 공개할 첨부 정보 (증언의 사실 태그·카드 내용은 빼고)
     const publicOne = (a) =>

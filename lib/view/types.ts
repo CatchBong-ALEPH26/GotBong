@@ -42,7 +42,7 @@ export type Material = { id: string; form: ClueForm; title: string; text: string
 
 /** 출입통제 장치의 출입기록 한 줄. 서버가 이름·문장을 채워 준다. text: 물증 카드 문장 */
 export type AccessRow = { no: string; time: string; kind: string; name: string; text: string };
-/** 강의실 출입기록 (조회한 뒤에만 서버가 준다). 한 줄씩 확보해 물증으로 내민다. 단서 카드 5장과 별개다. */
+/** 강의실 출입기록 (조회한 뒤에만 서버가 준다). 한 줄씩 확보해 물증으로 내민다. 단서 카드와 별개다. */
 export type AccessLog = { id: string; title: string; place: string; date: string; note: string; rows: AccessRow[] };
 
 export type PublicSuspect = {
@@ -77,6 +77,8 @@ export type Evidence = {
   text: string;
   icon: string;
   form?: ClueForm; // 현장·대화 단서의 형태
+  image?: string; // 물건 그림 (보조배터리처럼 그림이 있는 단서)
+  reveal?: { done: boolean }; // 뒤집어 보면 정체가 드러나는 단서. done: 이미 뒤집어 봄
   material?: Material; // 증언에 붙은 자료
   row?: AccessRow; // 확보한 출입기록 줄
   suspectId?: string; // 증언한 사람

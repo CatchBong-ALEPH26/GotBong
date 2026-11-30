@@ -116,7 +116,7 @@ test('세션: 쿠키 발급, 사람 ID만 노출, 피해자 고정, 찾기 전 �
   const { data, headers } = await request('session');
   assert.equal(headers.get('set-cookie'), null, '기존 게임이면 쿠키를 다시 발급하지 않는다');
   assert.deepEqual(data.npcs.map(p => p.id).sort(), ['hwanggh', 'hwangyc', 'kim', 'won']);
-  assert.deepEqual(data.clues.map(c => c.id), ['shortcut', 'usblog', 'mentoring', 'usb', 'message']);
+  assert.deepEqual(data.clues.map(c => c.id), ['shortcut', 'usblog', 'mentoring', 'usb', 'message', 'powerbank']);
   assert.equal(data.victim, FIXED_VICTIM);
   assert.match(data.intro, /홍정민 강사님/);
   // 단서 카드는 찾기 전에는 제목만 간다 (내용에 배정된 이름이 들어 있다). 범인(D=건희) 이름도 없어야 한다
@@ -233,6 +233,34 @@ test('증언 속 자료·대화 단서: 영수증은 갈래별 내용으로 한 
     assert.ok(snap.clues.find(c => c.id === 'message').detail);
     // 이제 범인에게 메시지를 내밀 수 있다
     assert.equal((await ask('hwanggh', '이 메시지는요?', { type: 'clue', id: 'message' })).code, 200);
+  }
+});
+
+test('보조배터리: 범인만 있다고 답하며 카드를 주고, 한 번만 기록되며, 얻은 뒤에만 내밀 수 있다', async t => {
+  for (const alibi of ['A', 'B']) {
+    const { db, request, ask, fixCast, jar } = start(t);
+    await request('session');
+    fixCast(alibi);
+    const found = () => JSON.parse(db.sql.prepare('SELECT clues_found FROM games WHERE id = ?').get(jar.game).clues_found);
+    // 얻기 전에는 내밀 수 없다
+    assert.equal((await ask('hwanggh', '이거 뭐예요?', { type: 'clue', id: 'powerbank' })).code, 400);
+    // 범인이 아닌 사람은 카드를 주지 않는다
+    for (const npc of ['kim', 'won', 'hwangyc']) {
+      assert.equal((await ask(npc, '보조배터리 있어요?')).data.turn.gained, undefined, npc + '는 보조배터리 카드를 주지 않는다');
+    }
+    const r = await ask('hwanggh', '보조배터리 있어요?');
+    assert.equal(r.code, 200);
+    assert.match(r.data.turn.reply, /보조배터리/, '있다고 답한다');
+    assert.equal(r.data.turn.gained?.id, 'powerbank');
+    assert.match(r.data.turn.gained.detail, /외장 저장장치 1TB/, '카드 내용에 정체가 들어 있다(화면이 뒤집어 볼 때 보여 준다)');
+    assert.deepEqual(found(), ['powerbank']);
+    // 다시 물어도 카드를 또 주지 않는다
+    assert.equal((await ask('hwanggh', '그 보조배터리 다시 보여 주세요.')).data.turn.gained, undefined);
+    assert.deepEqual(found(), ['powerbank']);
+    // 새로고침해도 찾은 단서로 남고, 이제 내밀 수 있다
+    const snap = (await request('session')).data;
+    assert.ok(snap.found.includes('powerbank'));
+    assert.equal((await ask('hwanggh', '이거 진짜 보조배터리예요?', { type: 'clue', id: 'powerbank' })).code, 200);
   }
 });
 
@@ -445,7 +473,7 @@ test('출입기록: 출입통제 장치를 조회해야 기록 줄을 내밀 수
 
     const snap = (await request('session')).data;
     assert.deepEqual(snap.records, [r.record], '새로고침해도 조회한 기록이 온다');
-    assert.equal(snap.clues.length, 5, '단서 카드는 5장 그대로');
+    assert.equal(snap.clues.length, 6, '단서 카드 수는 그대로');
 
     assert.equal((await ask('won', '이 기록 보세요', { type: 'record', id: 'accesslog:999' })).code, 400);
     assert.equal((await ask('won', '이 기록 보세요', { type: 'record', id: 'shortcut' })).code, 400);

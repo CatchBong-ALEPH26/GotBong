@@ -27,20 +27,40 @@ export const ACCESS_LOG_ICON = "/game/items/access-log.svg";
 
 /**
  * 강의실 출입구 옆 벽의 출입통제 장치. 배경 그림에 없어서 화면 요소(Stage의 AccessPanel)로 얹는다.
- * 누르면 출입기록 조회 창이 열린다(서버 /api/investigate 의 door-lock). 단서 카드 5장과 별개인 물증이다.
+ * 누르면 출입기록 조회 창이 열린다(서버 /api/investigate 의 door-lock). 단서 카드와 별개인 물증이다.
  */
 export const ACCESS_PANEL = { x: 89.8, y: 31, w: 2.6, h: 6.6 };
 
 /**
- * 서버 단서 카드(clues[].id)를 화면에 놓을 때 쓰는 형태·그림·자리·시각 (시나리오 5.1절).
- * 시각은 기록에 적힌 대략 표기 그대로다. talk: 현장이 아니라 대화 중에 얻는 단서.
+ * 겉보기와 정체가 다른 물건. 얻었을 때와 수첩에서 뒤집어 보기 전까지는 cover(겉보기)로 보여 주고,
+ * 뒤집어 보면 서버 카드 내용(정체)과 뒷면 그림으로 바뀐다. 뒤집어 본 기록은 이 브라우저에만 남는다.
  */
-export const CLUE_META: Record<string, { form: ClueForm; icon: string; place: string; order: number | null; timeLabel?: string; talk?: boolean }> = {
+export type ClueReveal = { front: string; back: string; cover: string; name: string };
+
+/**
+ * 서버 단서 카드(clues[].id)를 화면에 놓을 때 쓰는 형태·그림·자리·시각 (시나리오 5.1절).
+ * 시각은 기록에 적힌 대략 표기 그대로다. talk: 현장이 아니라 대화 중에 얻는 단서. reveal: 뒤집어 보면 정체가 드러나는 물건.
+ */
+export const CLUE_META: Record<string, { form: ClueForm; icon: string; place: string; order: number | null; timeLabel?: string; talk?: boolean; reveal?: ClueReveal }> = {
   shortcut: { form: "window", icon: icon(9), place: "강사님 모니터", order: 1310, timeLabel: "1시 10분쯤" },
   usblog: { form: "window", icon: icon(1), place: "강사님 모니터", order: 1305, timeLabel: "1시 5분쯤" },
   mentoring: { form: "paper", icon: icon(4), place: "벽에 붙은 신청표", order: null },
   usb: { form: "object", icon: icon(5), place: "강사님 키보드 옆", order: null },
   message: { form: "phone", icon: icon(8), place: "대화 중에 보여 준 스마트폰", order: null, talk: true },
+  // 범인에게 보조배터리가 있냐고 물으면 꺼내 보여 준다(누가 범인인지는 판마다 다르다). 수첩에서 뒤집어 보면 외장하드.
+  powerbank: {
+    form: "object",
+    icon: "/game/items/powerbank.png",
+    place: "대화 중에 꺼내 보여 준 소지품",
+    order: null,
+    talk: true,
+    reveal: {
+      front: "/game/items/powerbank-front.png",
+      back: "/game/items/powerbank-back.png",
+      cover: "겉면 글씨: PowerBank\n충전 잔량 표시등 4칸\n흔히 들고 다니는 보조배터리로 보인다.",
+      name: "PowerBank (외장하드)",
+    },
+  },
 };
 /** 자료 형태별 작은 그림 (수첩 표시용). */
 export const FORM_ICON: Record<ClueForm, string> = { window: icon(9), paper: icon(4), object: icon(5), phone: icon(8), files: icon(1) };
@@ -136,8 +156,9 @@ export const HINTS: Record<string, [string, string]> = {
   usb: ["강사님 책상 위를 한 번 더 둘러보자.", "강사님 자리 근처에 강사님 물건이 아닌 게 있는 것 같다."],
   mentoring: ["강사님과 수강생들 사이에 요즘 무슨 일이 있었을까.", "강의실 벽 쪽도 한 번 둘러보자."],
   message: ["현장에서 볼 건 다 봤다. 나머지는 사람들 입에서 나온다.", "찾은 단서를 사람들에게 내밀어 보자. 숨기던 걸 털어놓을지도 모른다."],
+  powerbank: ["강사님 컴퓨터에 꽂혔던 장치는 지금 어디에 있을까.", "사람들이 무엇을 들고 다니는지도 물어보자."],
 };
-export const HINT_ORDER = ["shortcut", "usblog", "usb", "mentoring", "message"];
+export const HINT_ORDER = ["shortcut", "usblog", "usb", "mentoring", "message", "powerbank"];
 export const ALL_FOUND_HINT = "단서는 다 모았다. 이제 단서와 증언을 서로 맞대어 누구 말이 어긋나는지 따져 보자.";
 
 /** "{victim}" 자리표시자를 채운다. */
