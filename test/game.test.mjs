@@ -460,6 +460,23 @@ test('D에게 제시한 증거를 다루는 질문에 검사 모델을 호출한
   assert.equal(only.answer.count, 0);
   assert.ok(only.answer.disclosed.includes('d_stage2_a'));
   assert.deepEqual((await ask('D', '어디에 있었어?', null, 0)).calls, []);
+
+  const message = { type: 'clue', id: 'message' };
+  for (const branch of ALIBIS) {
+    const branchGame = { ...game, cast: { ...cast, _alibi: branch }, state: initialState(branch) };
+    const motiveId = 'd_motive_' + branch.toLowerCase();
+    const model = (task, request) => {
+      if (task === 'judge') {
+        assert.match(request.user, /푸념 메시지를 내밀며 무슨 일이 있었는지 묻거나, 메시지 내용을 복수와 연결해 물으면 동기 자백을 허용한다\./);
+      }
+      return fixture(task, request);
+    };
+    for (const question of ['어제 무슨 일이 있었던 거야?', '이 메시지에 나온 일 때문에 강사님한테 복수한 거야?']) {
+      const input = { model, game: branchGame, roleId: 'D', question, history: [] };
+      assert.deepEqual((await runQuestion({ ...input, attach: message })).disclosed, [motiveId]);
+      assert.ok(!(await runQuestion(input)).disclosed.includes(motiveId));
+    }
+  }
 });
 
 test('D는 자백 조건이 충족되면 필요한 인정이 빠진 초안을 시나리오 진술로 대체한다', async () => {
@@ -512,11 +529,13 @@ test('무고한 NPC는 첨부와 무관하게 직접 겪은 일을 사실대로 
 });
 
 test('멘토링에서 지적받은 사실은 답하고, 푸념 메시지 카드는 시나리오에 맞춰 보여 준다', async () => {
-  const game = { cast: { ...allCasts[0], _alibi: 'A' }, victim: FIXED_VICTIM, state: initialState('A') };
+  const cast = allCasts.find(entry => entry.A === 'hwangyc');
+  const game = { cast: { ...cast, _alibi: 'A' }, victim: FIXED_VICTIM, state: initialState('A') };
   const ask = question => runQuestion({ model: fixture, game, roleId: 'A', question, history: [] });
   const answer = await ask('정말 칭찬만 받았어?');
   assert.ok(answer.disclosed.includes('a_correction'));
   assert.ok(answer.disclosed.includes('a_message_hint'));
+  assert.match(answer.reply, /메시지도 좀 주고받았어요/);
   assert.ok(!answer.disclosed.includes('a_message'));
   game.state.A = answer.state;
   assert.ok(!(await ask('정말 칭찬만 받았어?')).disclosed.includes('a_message_hint'));
@@ -653,6 +672,8 @@ test('캐릭터 시트: 기본 성격은 인물에게, 시나리오 성격은 �
   }
   const cast = allCasts.find(entry => entry.D === 'hwangyc');
   const game = { cast, victim: FIXED_VICTIM };
+  assert.match(draftSystem(game, 'D'), /문장 끝은 해요체/);
+  assert.doesNotMatch(draftSystem(game, 'D'), /음슴체/);
   const context = { game, roleId: 'D', view: factView('D', initialState('A').D) };
   const instruction = '이번 답변에는 머뭇거림 표현을 쓰지 않는다.';
   assert.ok(draftContext({ ...context, history: [{ 답: '어… 잠깐만.' }, { 답: '그, 기억났음.' }] }).includes(instruction));
