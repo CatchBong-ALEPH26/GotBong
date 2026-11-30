@@ -1,10 +1,10 @@
-import { FIXED_VICTIM } from "../../../lib/game/data/ransomware.mjs";
+import { FIXED_VICTIM, accessLogView } from "../../../lib/game/data/ransomware.mjs";
 import { env } from "cloudflare:workers";
 
 import { openD1 } from "../../../lib/server/db-d1.mjs";
 import { clues } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
-import { clueAtSpot, templateVars } from "../../../lib/game/game.mjs";
+import { clueAtSpot, recordAtSpot, templateVars } from "../../../lib/game/game.mjs";
 import {
   GameHttpError,
   getGameId,
@@ -45,6 +45,14 @@ export async function POST(request) {
 
     if (typeof input.spot !== "string" || input.spot.length > 60) {
       throw new GameHttpError(400, "조사할 곳을 확인해 주세요.");
+    }
+
+    // 출입통제 장치: 단서 카드가 아니라 출입기록(물증)을 보여 준다. 조회한 사실은 찾은 단서와 같은 칸에 기록해
+    // 질문에 기록 한 줄을 내밀 수 있게 한다(선택 필드 record, 단서 카드 5장·채점과 무관)
+    const recordId = recordAtSpot(input.spot);
+    if (recordId) {
+      if (!game.result) await db.addFoundClue(game.id, recordId);
+      return json({ clue: null, record: accessLogView(game.cast._alibi, templateVars(game), fill) });
     }
 
     const clueId = clueAtSpot(game, input.spot);

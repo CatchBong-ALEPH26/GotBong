@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { openD1 } from "../../../lib/server/db-d1.mjs";
 import { characters } from "../../../lib/game/data/characters.mjs";
-import { getMaterial, FIXED_VICTIM } from "../../../lib/game/data/ransomware.mjs";
+import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow } from "../../../lib/game/data/ransomware.mjs";
 import { clues, clueIds } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
 import { roleOf, templateVars, chargeFor, lowFlags, updateLows } from "../../../lib/game/game.mjs";
@@ -64,6 +64,24 @@ async function resolveAttach(db, game, npc, attach) {
       id: attach.id,
       title: fill(clue.title, vars),
       detail: fill(clue.detail, vars),
+    };
+  }
+
+  // 출입기록 한 줄 (id 'accesslog:<순번>'). 출입통제 장치를 조회한 뒤에만 내밀 수 있다.
+  if (attach.type === "record") {
+    const row = accessRowOf(game.cast._alibi, attach.id);
+    if (!row) throw new GameHttpError(400, "없는 기록입니다.");
+    if (game.cluesFound && !game.cluesFound.includes(accessLog.id)) {
+      throw new GameHttpError(400, say("clueNotFound"));
+    }
+    const r = accessRow(row, templateVars(game), fill);
+    // who(역할)는 해금 근거 계산에만 쓰고 브라우저로 보내지 않는다(publicAttach 참고)
+    return {
+      type: "record",
+      id: attach.id,
+      who: row.who,
+      title: `출입기록 ${r.time} ${r.kind} · ${r.name}`,
+      detail: `${accessLog.title}: ${r.text}`,
     };
   }
 
@@ -262,7 +280,7 @@ export async function POST(request) {
             npc: attach.npc,
             reply: attach.reply,
           }
-        : attach && { type: "clue", id: attach.id, title: attach.title };
+        : attach && { type: attach.type, id: attach.id, title: attach.title };
 
     // 9. NPC 대화 데이터 생성
     const turn = {

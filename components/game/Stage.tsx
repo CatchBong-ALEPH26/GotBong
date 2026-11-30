@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- 픽셀 배경은 원본 그대로 계단을 유지해 확대한다 */
 import type { GameView, Hotspot, Scene } from "@/lib/view/types";
-import { TEACHER } from "@/lib/scene/classroom";
+import { ACCESS_PANEL, TEACHER } from "@/lib/scene/classroom";
 
 export type Hit = { type: "suspect"; id: string } | { type: "teacher" } | { type: "spot"; spot: Hotspot } | { type: "empty" };
 
@@ -37,6 +37,15 @@ export function Stage(props: { view: GameView; scene: Scene; target: string | nu
       {scene.id === "classroom" && (
         <>
           <img className="npc-art" style={box(TEACHER.art)} src={TEACHER.crouch} alt="" draggable={false} />
+          {/* 출입구 옆 벽의 출입통제 장치 (배경 그림에 없어 화면 요소로 얹는다. 누르는 곳은 아래 small 의 door-lock) */}
+          <svg className="access-panel" style={box(ACCESS_PANEL)} viewBox="0 0 14 26" preserveAspectRatio="none" shapeRendering="crispEdges" aria-hidden="true">
+            <rect x="0" y="0" width="14" height="26" fill="#2a1830" />
+            <rect x="1" y="1" width="12" height="24" fill="#4a4f63" />
+            <rect x="2" y="2" width="10" height="6" fill="#1d2440" />
+            <rect className="access-panel-screen" x="3" y="3" width="8" height="4" fill="#5fb7ff" />
+            {[10, 13, 16, 19].map((y) => [3, 6, 9].map((x) => <rect key={`${x}-${y}`} x={x} y={y} width="2" height="2" fill="#c9cde0" />))}
+            <rect className="access-panel-led" x="10" y="22" width="2" height="2" fill="#7be08a" />
+          </svg>
           <button className="hit npc" style={box(TEACHER.hit)} aria-label={view.scenario.victim} onClick={fire({ type: "teacher" })}>
             <span className="name-tag" aria-hidden="true">{view.scenario.victim}</span>
           </button>

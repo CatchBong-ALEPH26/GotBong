@@ -4,12 +4,12 @@
 // 서버가 아는 것: 사건 소개, 단서 카드 5장, 용의자, 대화 기록, 남은 질문, 결과, 현장에서 찾은 단서(found).
 // 화면만 아는 것(이 브라우저의 localStorage): 수사 시작 여부, 단서를 찾은 시각·자리, 밑줄 메모, 연필 선, 내가 낸 답.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Accusation, Contradiction, Emotion, Evidence, GameView, Material, Message, Note, PublicScenario } from "@/lib/view/types";
-import { CLUE_META, RULES, SPOT_TEXT, SUGGESTIONS, TESTIMONY_ICON, art, classroom, closeups, fillVictim } from "@/lib/scene/classroom";
+import type { AccessLog, Accusation, Contradiction, Emotion, Evidence, GameView, Material, Message, Note, PublicScenario } from "@/lib/view/types";
+import { ACCESS_LOG_ICON, CLUE_META, RULES, SPOT_TEXT, SUGGESTIONS, TESTIMONY_ICON, art, classroom, closeups, fillVictim } from "@/lib/scene/classroom";
 import { isNewCase, previewApi, startPreview } from "@/lib/preview/ransomware";
 
 // ---------- 서버 응답 형태 (HANDOFF.md §3) ----------
-type ServerAttach = { type: "clue"; id: string; title: string } | { type: "turn"; id: string; npc: string; reply: string } | null;
+type ServerAttach = { type: "clue" | "record"; id: string; title: string } | { type: "turn"; id: string; npc: string; reply: string } | null;
 type ServerClue = { id: string; title: string; detail?: string };
 export type ServerTurn = {
   id: string;
@@ -49,6 +49,8 @@ export type Session = {
   turns: ServerTurn[];
   /** 서버에 기록된, 현장에서 찾은 단서 카드 id. 질문에는 이 단서만 내밀 수 있다 (예전 서버면 없음) */
   found?: string[];
+  /** 조회한 출입기록 (선택 필드, 조회 전이면 없음) */
+  records?: AccessLog[];
   result: ServerResult | null;
   /** 차단된 방이면 { reason, message } (선택 필드) */
   closed?: { reason: "expired" | "admin"; message: string };
@@ -62,16 +64,20 @@ type Local = {
   notes: Note[];
   contradictions: Contradiction[];
   mine: Accusation | null;
+  secured: Record<string, number>; // 확보한 출입기록 순번 → 확보한 시각
 };
-const emptyLocal: Local = { started: false, found: {}, spots: {}, checked: [], notes: [], contradictions: [], mine: null };
+const emptyLocal: Local = { started: false, found: {}, spots: {}, checked: [], notes: [], contradictions: [], mine: null, secured: {} };
 
-export type InvestigateResult = { evidence: Evidence | null; isNew: boolean; text: string };
+/** record: 출입통제 장치를 조회했을 때의 출입기록 */
+export type InvestigateResult = { evidence: Evidence | null; isNew: boolean; text: string; record?: AccessLog };
 /** used: 이번에 쓴 질문 수, thought: 반복 실패 힌트(탐정 속마음). 둘 다 서버의 선택 필드 */
 export type AskResult = { type: "answer"; message: Message; used?: number; thought?: string } | { type: "notice"; text: string; used?: number };
 
 export type GameActions = {
   beginInvestigation: () => void;
   investigate: (spotId: string) => Promise<InvestigateResult>;
+  /** 출입기록 한 줄을 물증으로 확보한다 (이 브라우저에만 기억, 내밀 때 서버가 조회 여부를 확인한다) */
+  secureRecord: (no: string) => void;
   ask: (input: { suspectId: string; question: string; clueId: string | null }) => Promise<AskResult>;
   pinNote: (messageId: string, text: string) => void;
   unpinNote: (noteId: string) => void;
@@ -179,6 +185,27 @@ function clueEvidence(s: Session, id: string, foundAt: number): Evidence | null 
   };
 }
 
+/** 확보한 출입기록 줄 → 수첩 물증. 사건 순서 쪽에는 기록된 정확한 시각으로 놓인다. */
+export const recordEvidenceId = (log: AccessLog, no: string) => `rec:${log.id}:${no}`;
+function recordEvidence(log: AccessLog, no: string, at: number): Evidence | null {
+  const row = log.rows.find((r) => r.no === no);
+  if (!row) return null;
+  const [h, m] = row.time.split(":").map(Number);
+  return {
+    id: recordEvidenceId(log, no),
+    kind: "record",
+    name: `출입기록 ${row.time} · ${row.name}`,
+    place: `${log.place} 출입통제 장치`,
+    text: row.text,
+    icon: ACCESS_LOG_ICON,
+    row,
+    order: h * 100 + m,
+    timeLabel: `${h > 12 ? h - 12 : h}시${m ? ` ${m}분` : ""}`,
+    exact: true,
+    foundAt: at,
+  };
+}
+
 /** 조사나 대화로 받은 단서 카드의 내용을 세션에 채운다. */
 const withClue = (s: Session, clue: ServerClue): Session => ({
   ...s,
@@ -191,7 +218,7 @@ function toMessage(t: ServerTurn, i: number): Message {
     id: t.id,
     suspectId: t.npc,
     question: t.question,
-    clueId: t.attach ? (t.attach.type === "clue" ? t.attach.id : `turn:${t.attach.id}`) : null,
+    clueId: t.attach ? (t.attach.type === "clue" ? t.attach.id : t.attach.type === "record" ? `rec:${t.attach.id}` : `turn:${t.attach.id}`) : null,
     answer: t.reply,
     emotion: EMOTION[t.emotion] ?? "neutral",
     createdAt: i,
@@ -300,8 +327,10 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
       order: null,
       foundAt: i,
     }));
+    const accessLog = session.records?.[0] ?? null;
+    const records = accessLog ? Object.entries(local.secured).flatMap(([no, at]) => recordEvidence(accessLog, no, at) ?? []) : [];
     const r = session.result;
-    const evidence = [...clues, ...said];
+    const evidence = [...clues, ...records, ...said];
     return {
       closed: session.result ? null : session.closed?.message ?? null,
       mode: session.mode,
@@ -314,6 +343,8 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
         const meta = CLUE_META[c.id];
         return { id: c.id, title: c.title, found: c.id in local.found, icon: meta?.icon ?? TESTIMONY_ICON, timeLabel: meta?.timeLabel, form: meta?.form, talk: !!meta?.talk };
       }),
+      accessLog,
+      secured: Object.keys(local.secured),
       evidence,
       messages,
       notes: local.notes,
@@ -343,7 +374,13 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
   const investigate = useCallback(
     async (spotId: string): Promise<InvestigateResult> => {
       // 어디에 어떤 단서가 있는지는 서버가 판정하고, 찾은 단서를 기록한다 (기록된 단서만 질문에 내밀 수 있다).
-      const r = await api<{ clue: ServerClue | null }>("/api/investigate", { spot: spotId }).catch(markClosed);
+      const r = await api<{ clue: ServerClue | null; record?: AccessLog }>("/api/investigate", { spot: spotId }).catch(markClosed);
+      const record = r.record;
+      if (record) {
+        setSession((cur) => cur && { ...cur, records: [record], found: cur.found && !cur.found.includes(record.id) ? [...cur.found, record.id] : cur.found });
+        update((l) => ({ ...l, checked: l.checked.includes(spotId) ? l.checked : [...l.checked, spotId] }));
+        return { evidence: null, isNew: false, text: "", record };
+      }
       const clue = r.clue;
       const clueId = clue?.id ?? "";
       const isNew = !!clueId && !(clueId in local.found);
@@ -363,7 +400,13 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
   );
 
   const ask = useCallback<GameActions["ask"]>(async ({ suspectId, question, clueId }) => {
-    const attach = clueId ? (clueId.startsWith("turn:") ? { type: "turn", id: clueId.slice(5) } : { type: "clue", id: clueId }) : undefined;
+    const attach = clueId
+      ? clueId.startsWith("turn:")
+        ? { type: "turn", id: clueId.slice(5) }
+        : clueId.startsWith("rec:")
+          ? { type: "record", id: clueId.slice(4) }
+          : { type: "clue", id: clueId }
+      : undefined;
     // 서버는 빈 질문을 받지 않는다. 증거만 내밀면 짧은 말을 붙인다.
     const q = question.trim() || "이것 좀 보세요.";
     const fingerprint = JSON.stringify(["q", suspectId, q, clueId]);
@@ -421,6 +464,7 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
     },
     [update],
   );
+  const secureRecord = useCallback((no: string) => update((l) => (no in l.secured ? l : { ...l, secured: { ...l.secured, [no]: Date.now() } })), [update]);
   const unpinNote = useCallback((noteId: string) => update((l) => ({ ...l, notes: l.notes.filter((n) => n.id !== noteId) })), [update]);
   const addContradiction = useCallback(
     (a: string, b: string, memo: string) =>
@@ -430,8 +474,8 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
   const removeContradiction = useCallback((id: string) => update((l) => ({ ...l, contradictions: l.contradictions.filter((c) => c.id !== id) })), [update]);
 
   const actions = useMemo(
-    () => ({ beginInvestigation, investigate, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset }),
-    [beginInvestigation, investigate, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset],
+    () => ({ beginInvestigation, investigate, secureRecord, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset }),
+    [beginInvestigation, investigate, secureRecord, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset],
   );
   return { view, error, retry: load, actions };
 }

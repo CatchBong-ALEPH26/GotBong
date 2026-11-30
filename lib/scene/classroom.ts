@@ -22,6 +22,14 @@ const icon = (n: number) => `/game/items/gk-${n}.png`;
 export const TESTIMONY_ICON = icon(11);
 export const CHROME_ICON = "/game/case/chrome.png";
 export const RANSOM_NOTE = "/game/case/ransom-note.png";
+/** 확보한 출입기록(물증)의 작은 그림 */
+export const ACCESS_LOG_ICON = "/game/items/access-log.svg";
+
+/**
+ * 강의실 출입구 옆 벽의 출입통제 장치. 배경 그림에 없어서 화면 요소(Stage의 AccessPanel)로 얹는다.
+ * 누르면 출입기록 조회 창이 열린다(서버 /api/investigate 의 door-lock). 단서 카드 5장과 별개인 물증이다.
+ */
+export const ACCESS_PANEL = { x: 90.4, y: 31.2, w: 1.7, h: 6.4 };
 
 /**
  * 서버 단서 카드(clues[].id)를 화면에 놓을 때 쓰는 형태·그림·자리·시각 (시나리오 5.1절).
@@ -63,6 +71,8 @@ export const classroom: Scene = {
     { id: "mentoring-sheet", label: "벽에 붙은 종이", x: 77.4, y: 20, w: 4.6, h: 9.4 },
     { id: "door", label: "유리문", x: 92.8, y: 11, w: 7.2, h: 54 },
     { id: "trash", label: "쓰레기통", x: 88.8, y: 46.6, w: 3.8, h: 11.4 },
+    // 출입통제 장치: 그림(ACCESS_PANEL)보다 조금 넓게 눌리게 한다
+    { id: "door-lock", label: "출입통제 장치", x: 89.6, y: 29.8, w: 3.2, h: 9.2 },
     // 강사님 자리
     { id: "teacher-monitor", label: "강사님의 모니터", x: 70.6, y: 31.9, w: 6.4, h: 9.6, closeup: "teacher-pc" },
     { id: "teacher-tower", label: "강사님 컴퓨터 본체", x: 77.6, y: 33, w: 3.3, h: 8.6 },

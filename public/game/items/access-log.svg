@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <!-- 출입기록 출력지 (픽셀 아이콘, 수첩·증거 가방용) -->
+  <rect x="7" y="4" width="20" height="25" fill="#3a2a2a"/>
+  <rect x="5" y="3" width="20" height="25" fill="#2a1830"/>
+  <rect x="6" y="4" width="18" height="23" fill="#fbf3e2"/>
+  <rect x="8" y="6" width="14" height="2" fill="#4b2e53"/>
+  <rect x="8" y="10" width="14" height="1" fill="#6d5d58"/>
+  <rect x="11" y="10" width="1" height="15" fill="#c9b79c"/>
+  <rect x="16" y="10" width="1" height="15" fill="#c9b79c"/>
+  <rect x="8" y="13" width="14" height="1" fill="#c9b79c"/>
+  <rect x="8" y="16" width="14" height="1" fill="#c9b79c"/>
+  <rect x="8" y="19" width="14" height="1" fill="#c9b79c"/>
+  <rect x="8" y="22" width="14" height="1" fill="#c9b79c"/>
+  <rect x="8" y="17" width="14" height="2" fill="#ffd36b"/>
+  <rect x="12" y="14" width="2" height="1" fill="#3a2a2a"/>
+  <rect x="17" y="14" width="4" height="1" fill="#3a2a2a"/>
+  <rect x="12" y="17" width="2" height="1" fill="#3a2a2a"/>
+  <rect x="17" y="17" width="4" height="1" fill="#3a2a2a"/>
+  <rect x="12" y="20" width="2" height="1" fill="#3a2a2a"/>
+  <rect x="17" y="20" width="3" height="1" fill="#3a2a2a"/>
+</svg>

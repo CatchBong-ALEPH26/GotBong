@@ -40,6 +40,11 @@ export type ClueForm = "window" | "paper" | "object" | "phone" | "files";
 /** 증언 속 자료: 대화 중에 상대가 보여 준 것(영수증, 이용 기록 등). 단서 카드는 아니고 그 대화에 붙는다. */
 export type Material = { id: string; form: ClueForm; title: string; text: string };
 
+/** 출입통제 장치의 출입기록 한 줄. 서버가 이름·문장을 채워 준다. text: 물증 카드 문장 */
+export type AccessRow = { no: string; time: string; kind: string; name: string; text: string };
+/** 강의실 출입기록 (조회한 뒤에만 서버가 준다). 한 줄씩 확보해 물증으로 내민다. 단서 카드 5장과 별개다. */
+export type AccessLog = { id: string; title: string; place: string; date: string; note: string; rows: AccessRow[] };
+
 export type PublicSuspect = {
   id: string; // 서버의 사람 ID
   name: string;
@@ -61,18 +66,19 @@ export type PublicScenario = {
 };
 
 /**
- * 수첩에 쌓이는 증거. 현장 단서(장면에서 찾은 서버 단서 카드)와 증언(다른 사람의 답변).
- * 모두 심문에서 "증거로 내밀" 수 있다. 증언 id는 "turn:<서버 turn id>".
+ * 수첩에 쌓이는 증거. 현장 단서(장면에서 찾은 서버 단서 카드), 증언(다른 사람의 답변), 기록(확보한 출입기록 한 줄, 물증 칸).
+ * 모두 심문에서 "증거로 내밀" 수 있다. 증언 id는 "turn:<서버 turn id>", 기록 id는 "rec:<기록 id>:<순번>".
  */
 export type Evidence = {
   id: string;
-  kind: "scene" | "testimony";
+  kind: "scene" | "testimony" | "record";
   name: string;
   place: string;
   text: string;
   icon: string;
   form?: ClueForm; // 현장·대화 단서의 형태
   material?: Material; // 증언에 붙은 자료
+  row?: AccessRow; // 확보한 출입기록 줄
   suspectId?: string; // 증언한 사람
   order: number | null; // 사건 순서 정렬용. null이면 시간과 무관
   timeLabel?: string;
@@ -136,6 +142,10 @@ export type GameView = {
   me: Me;
   checked: string[]; // 조사한 곳 id
   clues: ClueStatus[];
+  /** 조회한 출입기록. 아직 조회하지 않았으면 null */
+  accessLog: AccessLog | null;
+  /** 확보한 출입기록 줄의 순번 */
+  secured: string[];
   evidence: Evidence[];
   messages: Message[];
   notes: Note[];

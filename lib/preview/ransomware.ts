@@ -9,7 +9,7 @@
 // - 용의자 대답은 진짜 대사가 아니라 자리 표시 문장이다. 사건의 전말과 자백은 넣지 않았다. 판정도 흉내만 낸다.
 // - 상태는 이 브라우저의 localStorage 에만 둔다. 서버의 질문 횟수는 쓰지 않는다.
 import type { ServerResult, ServerTurn, Session } from "@/lib/api/useGame";
-import type { Material } from "@/lib/view/types";
+import type { AccessLog, Material } from "@/lib/view/types";
 
 type Npc = Session["npcs"][number];
 type Role = "불씨" | "자랑" | "초조" | "심부름";
@@ -54,6 +54,24 @@ const MATERIALS: Record<string, { role: Role; ask: RegExp; reply: string; materi
   submit: { role: "초조", ask: /왜|거르|제출|남았|방어전/, reply: "방어전 자료를 내야 했어요. 제출 완료 알림도 왔고요.", material: { id: "submit", form: "phone", title: "제출 완료 알림", text: "방어전 자료 1시 25분쯤 제출 완료" } },
   savelog: { role: "불씨", ask: /저장|기록|보여/, reply: "제 자리에서 포폴 고쳤어요. 저장 기록도 있어요.", material: { id: "savelog", form: "files", title: "포폴 저장 기록", text: "포폴_최종.pptx / 12시 55분쯤 저장\n포폴_최종.pptx / 1시 50분쯤 저장" } },
 };
+
+/** 출입기록 (서버 data/ransomware.mjs accessLog 의 B 갈래와 같은 내용, 미리보기는 B 고정) */
+const ACCESS_ROWS: { no: string; time: string; kind: string; who: Role | "victim"; text: string }[] = [
+  { no: "001", time: "13:00", kind: "잠금", who: "victim", text: "1시에 {victim}이 점심시간 잠금을 건 것으로 기록되어 있다." },
+  { no: "002", time: "13:18", kind: "입실", who: "심부름", text: "1시 18분에 {심부름}{이/가} 입실한 것으로 기록되어 있다." },
+  { no: "003", time: "13:45", kind: "입실", who: "불씨", text: "1시 45분에 {불씨}{이/가} 입실한 것으로 기록되어 있다." },
+  { no: "004", time: "14:00", kind: "입실", who: "victim", text: "2시에 {victim}이 입실한 것으로 기록되어 있다." },
+];
+/** "이름{이/가}" → 받침에 맞는 조사 */
+const iga = (t: string) => t.replace(/(\S)\{이\/가\}/u, (_, c: string) => c + (((c.charCodeAt(0) - 0xac00) % 28 > 0) ? "이" : "가"));
+const accessLog = (st: State): AccessLog => ({
+  id: "accesslog",
+  title: "출입기록 (강의실)",
+  place: "강의실",
+  date: "사건 당일",
+  note: "강의실 출입통제 장치에 남은 기록입니다. 점심시간(1시~2시)에는 문이 잠겨 카드를 찍어야 들어올 수 있고, 나갈 때는 기록되지 않습니다.",
+  rows: ACCESS_ROWS.map((r) => ({ no: r.no, time: r.time, kind: r.kind, name: r.who === "victim" ? VICTIM : nameOf(st, st.cast[r.who]), text: iga(fill(st, r.text).replaceAll("{victim}", VICTIM)) })),
+});
 
 const uid = () => crypto.randomUUID();
 
@@ -116,13 +134,14 @@ function session(st: State): Session {
     maxQuestions: MAX_QUESTIONS,
     turns: st.turns,
     found: st.found,
+    ...(st.found.includes("accesslog") ? { records: [accessLog(st)] } : {}),
     result: st.result,
   };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type QuestionBody = { npc: string; question: string; attach?: { type: "clue" | "turn"; id: string } };
+type QuestionBody = { npc: string; question: string; attach?: { type: "clue" | "turn" | "record"; id: string } };
 type SubmitBody = { npc: string; motive: string };
 
 /** 가짜 서버. useGame 의 api() 가 미리보기일 때 실제 요청 대신 부른다. */
@@ -133,6 +152,11 @@ export async function previewApi(path: string, body?: unknown): Promise<unknown>
   if (path === "/api/session") return session(st);
 
   if (path === "/api/investigate") {
+    if ((body as { spot: string }).spot === "door-lock") {
+      if (!st.found.includes("accesslog")) st.found.push("accesslog");
+      save(st);
+      return { clue: null, record: accessLog(st) };
+    }
     const id = SPOT_TO_CLUE[(body as { spot: string }).spot];
     if (!id) return { clue: null };
     if (!st.found.includes(id)) st.found.push(id);
@@ -165,13 +189,20 @@ export async function previewApi(path: string, body?: unknown): Promise<unknown>
     }
     const attached = b.attach?.type === "clue" ? CLUES.find((c) => c.id === b.attach!.id) : undefined;
     const quoted = b.attach?.type === "turn" ? st.turns.find((t) => t.id === b.attach!.id) : undefined;
+    const row = b.attach?.type === "record" ? accessLog(st).rows.find((r) => `accesslog:${r.no}` === b.attach!.id) : undefined;
     const turn: ServerTurn = {
       id: uid(),
       npc: b.npc,
       question: b.question,
       reply,
       emotion,
-      attach: attached ? { type: "clue", id: attached.id, title: attached.title } : quoted ? { type: "turn", id: quoted.id, npc: quoted.npc, reply: quoted.reply } : null,
+      attach: attached
+        ? { type: "clue", id: attached.id, title: attached.title }
+        : quoted
+          ? { type: "turn", id: quoted.id, npc: quoted.npc, reply: quoted.reply }
+          : row
+            ? { type: "record", id: `accesslog:${row.no}`, title: `출입기록 ${row.time} ${row.kind} · ${row.name}` }
+            : null,
       material,
       gained,
     };

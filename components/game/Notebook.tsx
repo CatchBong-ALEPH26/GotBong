@@ -10,6 +10,7 @@ import { play } from "@/lib/audio/sound";
 import { ClueCard } from "./ClueCard";
 import { Still, StoryFrames } from "./StoryFrames";
 import { FORM_ICON } from "@/lib/scene/classroom";
+import { RecordCard } from "./AccessLog";
 
 export type AccuseDraft = { who: string; motive: string };
 export const emptyAccuseDraft: AccuseDraft = { who: "", motive: "" };
@@ -17,7 +18,7 @@ export const emptyAccuseDraft: AccuseDraft = { who: "", motive: "" };
 export const PAGES = ["단서 노트", "대상별 기록", "사건 순서", "최종 추리"] as const;
 export const PAGE_LOG = 1;
 
-const KIND_LABEL: Record<Evidence["kind"], string> = { scene: "단서", testimony: "증언" };
+const KIND_LABEL: Record<Evidence["kind"], string> = { scene: "단서", testimony: "증언", record: "물증" };
 
 /**
  * 종이 수첩. 위쪽 책갈피나 쪽 넘김으로 이동한다.
@@ -81,6 +82,7 @@ const MAT = "mat:";
  * 1쪽: 단서 노트. 이름·위치·사실 텍스트만 적는다 (규칙 v2 4장). 맨 위 "사건 개요"를 고르면 오른쪽에 시작 영상 장면 액자가 걸린다.
  * 물증: 대화 중에 상대가 보여 준 자료를 물건 모양 그대로 따로 보관한다. 단서 카드(5장)와 별개이고 해금·채점에는 쓰지 않는다.
  * 물증 자체를 내미는 길은 없고, 그 자료가 붙은 증언을 내민다 (지금 서버 규칙 그대로, 보여 준 본인에게도 가능).
+ * 단 출입통제 장치에서 확보한 출입기록 줄(kind record)도 물증 칸에 들어가고, 이것은 그대로 내밀 수 있다.
  */
 function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string) => void }) {
   const [pick, setPick] = useState<string | null>(view.evidence[0]?.id ?? null);
@@ -88,10 +90,17 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
   const mats = view.messages.filter((m): m is Message & { material: NonNullable<Message["material"]> } => !!m.material);
   const mat = pick?.startsWith(MAT) ? mats.find((m) => m.id === pick.slice(MAT.length)) ?? null : null;
   const nameOf = (id: string) => view.scenario.suspects.find((s) => s.id === id)?.name ?? "";
-  const matGroup = mats.length > 0 && (
+  const recs = view.evidence.filter((e) => e.kind === "record");
+  const matGroup = mats.length + recs.length > 0 && (
     <div className="clue-group">
-      <p className="pencil small">물증 {mats.length}</p>
+      <p className="pencil small">물증 {mats.length + recs.length}</p>
       <div className="clue-grid">
+        {recs.map((c) => (
+          <button key={c.id} className={`clue-card ${pick === c.id ? "on" : ""}`} onClick={() => setPick(c.id)} aria-pressed={pick === c.id}>
+            <img src={c.icon} alt="" />
+            <span>{c.name}</span>
+          </button>
+        ))}
         {mats.map((m) => (
           <button key={m.id} className={`clue-card ${pick === MAT + m.id ? "on" : ""}`} onClick={() => setPick(MAT + m.id)} aria-pressed={pick === MAT + m.id}>
             <img src={FORM_ICON[m.material.form]} alt="" />
@@ -152,7 +161,13 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
         ) : cur ? (
           <div className="clue-detail">
             <p className="pencil small">{KIND_LABEL[cur.kind]} · {cur.place}{cur.timeLabel ? ` · ${cur.timeLabel}` : ""}</p>
-            {cur.kind === "scene" && cur.form ? <ClueCard form={cur.form} title={cur.name} text={cur.text} size="sm" /> : <p className="ink">{cur.text}</p>}
+            {cur.kind === "scene" && cur.form ? (
+              <ClueCard form={cur.form} title={cur.name} text={cur.text} size="sm" />
+            ) : cur.kind === "record" && cur.row && view.accessLog ? (
+              <RecordCard row={cur.row} place={view.accessLog.place} />
+            ) : (
+              <p className="ink">{cur.text}</p>
+            )}
             {cur.material && <ClueCard form={cur.material.form} title={cur.material.title} text={cur.material.text} size="sm" />}
             {shownTo(cur.id).length > 0 && <p className="pencil small">내밀어 본 사람 · {shownTo(cur.id).map(nameOf).join(", ")}</p>}
             {!view.me.submitted && (
