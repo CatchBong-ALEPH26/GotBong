@@ -43,7 +43,7 @@ export async function GET(request) {
     }
 
     if (game) {
-      // 2. 진행 중이면 마지막 활동 시각을 갱신하고(최소 간격), 휴면이면 그 자리에서 만료로 기록한다.
+      // 2. 진행 중이면 마지막 활동 시각을 갱신한다(최소 간격).
       //    차단된 방도 기록은 보여 주되 closed 로 알려 새 게임만 가능하게 한다.
       game = await checkRoom(db, game, { now, touch: true, allowClosed: true });
     } else {
@@ -54,7 +54,7 @@ export async function GET(request) {
 
     // 4. 저장된 NPC 대화 기록 조회
     const turns = await db.turns(game.id);
-    const closed = closedInfo(game, now);
+    const closed = closedInfo(game);
 
     const snapshot = {
       ...publicCase(game),

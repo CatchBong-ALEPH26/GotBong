@@ -168,7 +168,7 @@ test('질문: 반려·명확화는 차감 없음, 멱등성, 첨부로 해금, �
   assert.equal((await ask('kim', '/모호 무슨 말이지')).data.status, 'clarify');
   assert.equal((await ask('kim', '???')).data.status, 'clarify');
 
-  const body = { npc: 'kim', question: '1시쯤 어디 계셨어요?', requestId: 'fixed-0001' };
+  const body = { npc: 'kim', question: '건희는 식당에 언제 합류했어요?', requestId: 'fixed-0001' };
   const a0 = await request('question', body);
   assert.equal(a0.data.remaining, 18);
   const again = await request('question', body);
@@ -579,46 +579,30 @@ test('같은 접속 IP당 진행 중 방 7개: 다른 IP·IP 없는 요청은 �
   assert.ok(!JSON.stringify(stored).includes('203.0.113.7'), 'IP 원문은 저장하지 않는다');
 });
 
-test('휴면 만료: 15분 무응답이면 그 자리에서 차단(만료) 기록, 질문·제출 거절, 새 게임만 가능', async t => {
+test('휴면 중인 방은 같은 세션으로 이어가고 관리자 차단은 적용된다', async t => {
   const { thoughts } = await import('../lib/game/data/thoughts.mjs');
   const { db, request, ask, fixCast, jar } = start(t);
   await request('session');
   fixCast();
   await ask('kim', '쉬는 시간에 어디 계셨어요?');
   const old = jar.game;
-  const row = () => db.sql.prepare('SELECT status, blocked_at, block_reason, last_active_at FROM games WHERE id = ?').get(old);
-
+  const row = () => db.sql.prepare('SELECT status, blocked_at, block_reason FROM games WHERE id = ?').get(old);
   db.sql.prepare('UPDATE games SET last_active_at = ? WHERE id = ?').run(Date.now() - 16 * 60 * 1000, old);
-  const q = await ask('kim', '그다음엔요?');
-  assert.equal(q.code, 410);
-  assert.equal(q.data.closed, 'expired');
-  assert.ok(thoughts.expired.includes(q.data.error), q.data.error);
-  assert.equal(row().status, 'blocked_expired');
-  assert.equal(row().block_reason, 'idle');
-  assert.ok(row().blocked_at > 0);
-  assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM turns WHERE game_id = ?').get(old).n, 1, '대화 기록은 남는다');
-
-  const sub = await request('submit', { npc: 'hwanggh', motive: '멘토링에서 사람들 앞에서 포폴을 무시당해서 복수하려고', requestId: 'expired-0001' });
-  assert.equal(sub.code, 410);
   const snap = await request('session');
-  assert.equal(snap.code, 200);
-  assert.equal(snap.data.closed.reason, 'expired');
-  assert.equal(snap.data.turns.length, 1, '차단돼도 기록은 보여 준다');
-  assert.equal((await request('investigate', { spot: 'desk' })).code, 410);
+  assert.equal(snap.data.closed, undefined);
+  assert.equal(snap.data.turns.length, 1);
+  assert.equal(jar.game, old);
+  assert.equal((await ask('kim', '그다음엔요?')).data.status, 'accepted');
+  assert.equal((await request('investigate', { spot: 'desk' })).code, 200);
+  assert.deepEqual({ ...row() }, { status: 'active', blocked_at: null, block_reason: null });
 
-  const fresh = await request('reset', {});
-  assert.equal(fresh.code, 200);
-  assert.notEqual(jar.game, old);
-  assert.equal(row().status, 'blocked_expired', '차단된 방은 종료로 덮어쓰지 않는다');
-  assert.equal((await request('session')).data.closed, undefined);
-
-  // 관리자 차단
-  db.sql.prepare("UPDATE games SET status = 'blocked_admin', blocked_at = ?, block_reason = 'admin' WHERE id = ?").run(Date.now(), jar.game);
-  fixCast();
+  db.sql.prepare("UPDATE games SET status = 'blocked_admin', blocked_at = ?, block_reason = 'admin' WHERE id = ?").run(Date.now(), old);
   const admin = await ask('kim', '쉬는 시간에 어디 계셨어요?');
   assert.equal(admin.code, 410);
   assert.equal(admin.data.closed, 'admin');
   assert.ok(thoughts.blockedAdmin.includes(admin.data.error));
+  assert.equal((await request('reset', {})).code, 200);
+  assert.notEqual(jar.game, old);
 });
 
 test('마지막 활동 시각: 저장할 때 함께 갱신, 조회는 1분 간격으로만 쓴다, 제출하면 종료', async t => {
@@ -667,7 +651,7 @@ test('접속 IP 허용 목록: 비어 있으면 제한 없음, 정확한 IP·IPv
   assert.match(page.headers.get('content-type'), /text\/html/);
 });
 
-test('빈 게임 정리: 오래되고 질문·요청·제출이 모두 없는 게임만 지운다', async t => {
+test('빈 게임 정리: 닫힌 오래된 방 중 질문·요청·제출이 모두 없는 방만 지운다', async t => {
   const { db, request, ask, fixCast } = start(t);
   const { openD1 } = await import('../lib/server/db-d1.mjs');
   const store = openD1(db);
@@ -675,16 +659,18 @@ test('빈 게임 정리: 오래되고 질문·요청·제출이 모두 없는 �
   fixCast();
   await ask('kim', '쉬는 시간에 어디 계셨어요?'); // 플레이한 게임
   const old = Date.now() - 8 * 24 * 3600 * 1000;
-  for (const id of ['empty-old-0000000000000000000000000', 'empty-new-0000000000000000000000000', 'tried-old-0000000000000000000000000']) {
+  for (const id of ['empty-live-0000000000000000000000000', 'empty-old-0000000000000000000000000', 'empty-new-0000000000000000000000000', 'tried-old-0000000000000000000000000']) {
     await store.createGame({ id, cast: CAST, victim: '곽도현', state: {}, remaining: 20 });
   }
   db.sql.prepare("UPDATE games SET created_at = ? WHERE id != 'empty-new-0000000000000000000000000'").run(old);
   db.sql.prepare("INSERT INTO requests (game_id, id, fingerprint, response) VALUES ('tried-old-0000000000000000000000000', 'r1', 'x', '{}')").run();
+  db.sql.prepare("UPDATE games SET status = 'ended' WHERE id LIKE 'empty-old-%' OR id LIKE 'empty-new-%' OR id LIKE 'tried-old-%'").run();
   const deleted = await store.deleteEmptyGames({ olderThanMs: 7 * 24 * 3600 * 1000 });
   assert.equal(deleted, 1);
   const left = db.sql.prepare('SELECT id FROM games ORDER BY id').all().map(r => r.id);
   assert.ok(!left.includes('empty-old-0000000000000000000000000'));
-  assert.equal(left.length, 3, '플레이한 게임·새 게임·요청이 있는 게임은 남는다');
+  assert.ok(left.includes('empty-live-0000000000000000000000000'), '오래된 진행 중 방도 계속 쓸 수 있다');
+  assert.equal(left.length, 4);
 });
 
 test('최종 제출: 결과에 동기 채점 방식이 남는다', async t => {

@@ -34,14 +34,15 @@ function castWith(person, role) {
   [cast[other], cast[role]] = [cast[role], person];
   return cast;
 }
-async function ask(person, role, kind, q) {
+async function ask(person, role, q) {
   const cast = castWith(person, role);
   const game = { id: 'voice-probe', cast, victim, state: initialState(cast._alibi ?? 'A') };
   const view = factView(role, game.state[role]);
+  const input = { game, roleId: role, view, history: [], attachment: [], question: q };
   const r = await model('draft', {
     tier: 'main', maxTokens: 400,
-    system: P.draftSystem(game, role),
-    user: P.draftUser({ game, roleId: role, view, history: [], attachment: null, kind, repeat: false, question: q, questions: [q] }),
+    system: role === 'D' ? [...P.draftSystem(game, role), ...P.draftContext(input)] : P.draftSystem(game, role),
+    user: P.draftUser(input),
     schema: P.dialogueSchema([...view.active, ...view.fresh])
   });
   console.log(`  [${characters[person].name} / ${roles[role].title}] → ${r.value.reply}`);
@@ -49,7 +50,7 @@ async function ask(person, role, kind, q) {
 
 const pressQ = '점심때 진짜 계속 그 자리에 있었어? 좀 이상한데.';
 console.log(`1) 같은 역할(${roles[ROLE].title}) × 네 사람, 추궁: "${pressQ}"`);
-for (const person of characterIds) await ask(person, ROLE, 'accuse', pressQ);
+for (const person of characterIds) await ask(person, ROLE, pressQ);
 const caseQ = '점심시간에 어디 있었어?';
 console.log(`2) 같은 사람(${characters[PERSON].name}) × 네 역할, 사건 질문: "${caseQ}"`);
-for (const role of roleIds) await ask(PERSON, role, 'case', caseQ);
+for (const role of roleIds) await ask(PERSON, role, caseQ);

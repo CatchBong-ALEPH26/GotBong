@@ -58,7 +58,7 @@ async function resolveAttach(db, game, npc, attach) {
 
     const vars = templateVars(game);
 
-    // detail 은 판정·초안 모델에 주는 카드 내용이다. 브라우저 응답(publicAttach)에는 넣지 않는다.
+    // detail 은 AI용 카드 내용이다. 브라우저 응답(publicAttach)에는 넣지 않는다.
     return {
       type: "clue",
       id: attach.id,
@@ -235,7 +235,7 @@ export async function POST(request) {
           : attachList;
     const history = await db.turnsOf(game.id, npc);
 
-    // 6. D에게 증거를 내밀며 묻는 경우만 질문 해석을 먼저 한다.
+    // 6. D의 질문이 제출된 증거로 어떤 사실을 반박하는지 판정하고 대사를 생성한다.
     const { model } = modelFromEnv(env);
 
     const answer = await runQuestion({
