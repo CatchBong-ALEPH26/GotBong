@@ -162,17 +162,18 @@ test('질문: 반려·명확화는 차감 없음, 멱등성, 첨부로 해금, �
   fixCast();
 
   const bad = await ask('kim', '/검증실패');
-  assert.equal(bad.data.status, 'rejected');
-  assert.equal(bad.data.remaining, 20);
+  assert.equal(bad.data.status, 'accepted');
+  assert.equal(bad.data.turn.reply, '그건 잘 모르겠어.');
+  assert.equal(bad.data.remaining, 19);
   assert.equal((await ask('kim', '/모호 무슨 말이지')).data.status, 'clarify');
   assert.equal((await ask('kim', '???')).data.status, 'clarify');
 
   const body = { npc: 'kim', question: '1시쯤 어디 계셨어요?', requestId: 'fixed-0001' };
   const a0 = await request('question', body);
-  assert.equal(a0.data.remaining, 19);
+  assert.equal(a0.data.remaining, 18);
   const again = await request('question', body);
   assert.equal(again.data.turn.id, a0.data.turn.id, '같은 요청 ID는 같은 결과');
-  assert.equal(again.data.remaining, 19, '재시도는 차감하지 않는다');
+  assert.equal(again.data.remaining, 18, '재시도는 차감하지 않는다');
   assert.equal((await request('question', { ...body, question: '다른 질문' })).code, 409);
 
   // A(봉경)의 식당 증언을 D(건희)에게 첨부 → 식당 알리바이(M01-A) 붕괴
@@ -665,6 +666,22 @@ test('최종 제출: 결과에 동기 채점 방식이 남는다', async t => {
   fixCast();
   const wrong = await request('submit', { npc: 'kim', motive: '멘토링에서 사람들 앞에서 포폴을 무시당해서 복수하려고', requestId: 'grader-0002' });
   assert.equal(wrong.data.result.grader, null, '범인이 틀리면 채점하지 않는다');
+});
+
+test('질문: 같은 정상 질문에 네 용의자가 모두 대사로 응답한다', async t => {
+  const { request, ask, fixCast, unlocked } = start(t);
+  await request('session');
+  fixCast();
+  const roles = ['A', 'B', 'C', 'D'];
+  const before = roles.map(role => unlocked(role));
+  for (const [index, npc] of ['kim', 'hwangyc', 'won', 'hwanggh'].entries()) {
+    const response = await ask(npc, '요즘 강사님이랑 무슨 일 있었어요?');
+    assert.equal(response.data.status, 'accepted');
+    assert.equal(response.data.remaining, 19 - index);
+    assert.ok(response.data.turn.reply.trim());
+    assert.doesNotMatch(response.data.turn.reply, /모욕|복수|범인/);
+  }
+  assert.deepEqual(roles.map(role => unlocked(role)), before);
 });
 
 test('질문 차감: 한 번에 한 질문만 받고 여러 질문은 반복해도 차감하지 않는다', async t => {
