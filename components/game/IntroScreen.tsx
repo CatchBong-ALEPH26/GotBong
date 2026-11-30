@@ -5,7 +5,8 @@ import { play } from "@/lib/audio/sound";
 import { CHARS_PER_SEC, ShotArt, storyScenes, type Shot } from "./StoryShots";
 
 /**
- * 시작 영상: 사건 안내 설명(시나리오 1절)을 장면 그림과 함께 한 문단씩 보여 준다. 건너뛸 수 없다.
+ * 시작 영상: 사건 안내 설명(시나리오 1절)을 장면 그림과 함께 한 문단씩 보여 준다. 플레이어는 건너뛸 수 없다
+ * (개발팀만 Ctrl+Shift+S로 건너뜀, 아래 참고).
  * 장면 그림은 StoryShots에 있고, 수첩의 사건 개요 액자도 같은 그림을 쓴다.
  * 문장은 서버의 사건 소개(intro)를 문단(줄) 단위로 그대로 쓰고, 문단 순서에 맞는 장면을 붙인다.
  * 시간은 화면이 보일 때만 흐른다 (다른 탭에 가 있으면 멈춤). 끝나면 규칙 카드와 "수사 시작" 버튼이 나온다.
@@ -55,6 +56,20 @@ export function IntroScreen({ view, onStart }: { view: GameView; onStart: () => 
   const scene = scenes[idx];
   const shown = Math.floor((at / 1000) * CHARS_PER_SEC);
   const caption = scene.text.slice(0, shown);
+
+  // 개발팀 전용: Ctrl+Shift+S(맥은 ⌘+Shift+S도)를 누르면 영상을 끝까지 건너뛰어 규칙 카드로 간다.
+  // 화면에 안내하지 않는다(플레이어용 건너뛰기는 없음). 규칙 카드에서는 "수사 시작"에 포커스가 있어 Enter로 바로 시작.
+  useEffect(() => {
+    if (done) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyS" && !e.repeat) {
+        e.preventDefault();
+        setElapsed(total);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [done, total]);
 
   // 장면이 바뀔 때 짧은 소리, 자막이 찍히는 동안 타자 소리.
   useEffect(() => {
