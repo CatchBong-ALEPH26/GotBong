@@ -288,11 +288,11 @@ test('질문 처리: 빈 답이나 너무 긴 답은 NPC의 안전한 대사로 
   }
 });
 
-test('질문 처리: 캐릭터 말투 시트의 항목명을 대사로 옮기면 한 번 다시 만들고, 고쳐지면 그 답을 쓴다', async () => {
+test('질문 처리: 캐릭터 시트의 항목명을 대사로 옮기면 한 번 다시 만들고, 고쳐지면 그 답을 쓴다', async () => {
   const { runQuestion } = await import('../lib/ai/pipeline.mjs');
   const { initialState } = await import('../lib/game/game.mjs');
   const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh' }, victim: '곽도현', state: initialState() };
-  const drafts = ['기본 리듬: 식당에 있었어요.', '식당에 있었어요.'];
+  const drafts = ['기본 성격: 식당에 있었어요.', '식당에 있었어요.'];
   const prompts = [];
   const model = async (task, req) => {
     if (task === 'draft') prompts.push(req.user);
@@ -305,7 +305,7 @@ test('질문 처리: 캐릭터 말투 시트의 항목명을 대사로 옮기면
   };
   const r = await runQuestion({ model, game, roleId: 'C', question: '점심시간에 어디 계셨어요?', attach: null, history: [] });
   assert.equal(prompts.length, 2, '한 번 다시 만든다');
-  assert.match(prompts[1], /말투 시트의 항목명이나 조건/, '반려 이유를 알려 준다');
+  assert.match(prompts[1], /캐릭터 시트의 항목명/, '반려 이유를 알려 준다');
   assert.equal(r.reply, '식당에 있었어요.');
   assert.equal(r.pass, true);
 });
@@ -651,6 +651,7 @@ test('역할 성향: 네 역할 모두 상황별 태도가 있고, 답변 프롬
   assert.equal(temperNow(t, view(), 'accuse'), t.pressed);
   assert.equal(temperNow(t, view(), 'case', true), t.pressed);
   assert.equal(temperNow(t, view({ active: [{ id: 'c_lunch', start: true }, { id: 'c_usb_reason' }] }), 'case'), t.afterward);
+  assert.equal(temperNow(t, view(), 'case', false, true), t.hiding);
   assert.equal(temperNow(t, view(), 'case'), t.base);
   const user = draftUser({ game, roleId: 'C', view: factView('C', game.state.C), history: [], attachment: null, kind: 'accuse', question: 'q' });
   assert.ok(user.includes('[지금 태도] ' + t.pressed), '답변 가변 부분에 지금 태도 한 줄');
@@ -661,21 +662,6 @@ test('친구 전제: 한 가지 관계로 말투를 쓰고 플레이어는 호�
   assert.match(DRAFT_RULES, /플레이어는 너의 친한 친구/);
   assert.match(DRAFT_RULES, /플레이어는 별도 호칭 없이/);
   assert.doesNotMatch(DRAFT_RULES, /앙케이트|존댓말|친한 친구에게|아는 사이에게|처음 보는 사람에게/);
-});
-
-test('말투 번짐 방지: 공통 규칙에 개인별 말끝과 조건부 표현, 대사 예문을 싣지 않는다', async () => {
-  const { DRAFT_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
-  const rules = DRAFT_RULES + JUDGE_RULES + VERIFY_RULES;
-  for (const { name, speech } of Object.values(characters)) {
-    const phrases = [
-      ...speech.endings,
-      ...speech.expressions.map(({ text }) => text),
-      ...speech.examples.map(({ reply }) => reply),
-    ].filter(phrase => phrase.length >= 3);
-    for (const phrase of phrases) {
-      assert.ok(!rules.includes(phrase), `공통 규칙에 ${name}의 말버릇: ${phrase}`);
-    }
-  }
 });
 
 test('프롬프트 누설: 범인이 숨긴 행동·동기는 다른 NPC 답변 프롬프트에 없고, 공통 규칙에는 사건 고유 내용이 없다', async () => {
@@ -856,29 +842,27 @@ test('반복 실패 힌트: 같은 기준이 게임 단위로 연속 3번 낮으
   assert.equal(lows.G2, 2);
 });
 
-test('캐릭터 시트: 기본 리듬·말끝·조건부 표현·예문이 대상의 프롬프트에 들어간다', () => {
+test('캐릭터 시트: 기본 성격은 인물에게, 시나리오 성격은 배정된 역할에 붙는다', async () => {
+  const { draftSystem } = await import('../lib/ai/prompts.mjs');
   for (const id of characterIds) {
-    const c = characters[id];
-    assert.deepEqual(Object.keys(c).sort(), ['address', 'id', 'name', 'speech', 'summary']);
-    const { cadence, endings, expressions, examples } = c.speech;
-    assert.deepEqual(Object.keys(c.speech).sort(), ['cadence', 'endings', 'examples', 'expressions']);
-    const block = characterBlock(id);
-    assert.ok(block.includes('[캐릭터 말투]'));
-    assert.ok(cadence.trim());
-    assert.ok(endings.length && endings.every(ending => ending.trim()));
-    assert.ok(expressions.length);
-    assert.ok(examples.length);
-    assert.ok(block.includes(cadence), id + ' 기본 리듬');
-    assert.ok(block.includes(endings.join(' / ')), id + ' 말끝');
-    for (const { text, when } of expressions) {
-      assert.ok(text.trim() && when.trim());
-      assert.ok(block.includes(`"${text}" (쓸 때: ${when})`), id + ' 조건부 표현');
+    const character = characters[id];
+    assert.deepEqual(Object.keys(character).sort(), ['address', 'id', 'name', 'personality', 'summary']);
+    assert.ok(character.personality.trim());
+    assert.equal(characterBlock(id), `[캐릭터: ${character.name}]\n\n[기본 성격]\n${character.personality}`);
+  }
+
+  for (const cast of allCasts) {
+    const game = { cast, victim: FIXED_VICTIM };
+    for (const roleId of roleIds) {
+      const system = draftSystem(game, roleId);
+      const id = cast[roleId];
+      assert.ok(system.includes(characterBlock(id)));
+      assert.ok(system.indexOf('[기본 성격]') < system.indexOf('[시나리오 성격]'));
+      for (const attitude of Object.values(roles[roleId].temper)) assert.ok(system.includes(attitude));
+      for (const otherId of characterIds.filter(otherId => otherId !== id)) {
+        assert.ok(!system.includes(characters[otherId].personality));
+      }
     }
-    for (const { question, reply } of examples) {
-      assert.ok(question.trim() && reply.trim());
-      assert.ok(block.includes(`"${question}" → "${reply}"`), id + ' 예문');
-    }
-    assert.doesNotMatch(block, /앙케이트|친한 친구에게|아는 사이에게|처음 보는 사람에게|성격:/);
   }
 });
 
