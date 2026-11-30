@@ -16,7 +16,7 @@ GotBong은 **Cloudflare 중심 단일 구조**입니다. 로컬 개발도 운영
 | 속도 제한 | 바인딩 없음 → 제한 안 함 | `GAME_CREATE_LIMITER`: 새 게임 생성 IP당 1분 10번 |
 | 예약 작업 | `/cdn-cgi/local/explorer/api/local/scheduled?worker=gotbong` (POST, `{"cron":"0 4 * * *"}`)로 직접 실행 | 매일 04:00 UTC, 7일 지난 빈 게임 정리 (`worker/index.js`) |
 | 데이터 | 로컬 D1 시뮬레이션 (`.cloudflare/state`, Git 제외) | Cloudflare D1 `gotbong-dev` |
-| 모델 | API 키 없으면 Fixture | OpenAI (대사 생성·판정·검증 모두 gpt-6-luna, 기본 추론 강도 medium) |
+| 모델 | API 키 없으면 Fixture | OpenAI (대사 생성·판정·검증 모두 gpt-6-luna, 기본 추론 강도 low) |
 
 **중요:** Cloudflare에 배포된다고 해서 GitHub 저장소가 자동 갱신되지는 않습니다. 반대로 GitHub에 코드를 푸시하더라도 현재 수동 배포 방식에서는 Cloudflare에 자동 반영된다고 가정하지 마세요.
 
