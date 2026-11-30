@@ -220,7 +220,9 @@ test('증언 속 자료·대화 단서: 영수증은 갈래별 내용으로 한 
     assert.equal((await ask('kim', '1시쯤 식당에 누구랑 있었어요?')).data.turn.material, undefined, '같은 자료는 다시 띄우지 않는다');
 
     assert.equal((await request('investigate', { spot: 'mentoring-sheet' })).data.clue.id, 'mentoring');
-    const a1 = await ask('kim', '멘토링 이야기 좀 해 주세요.', { type: 'clue', id: 'mentoring' });
+    const hinted = await ask('kim', '멘토링 이야기 좀 해 주세요.', { type: 'clue', id: 'mentoring' });
+    assert.equal(hinted.data.turn.gained, undefined, '지적을 인정하는 답에서는 메시지 카드를 아직 주지 않는다');
+    const a1 = await ask('kim', '어제 주고받았다는 메시지 보여 줄 수 있어?');
     assert.equal(a1.data.turn.gained?.id, 'message');
     assert.match(a1.data.turn.gained.detail, /건희/, '메시지 카드는 배정된 이름으로 치환');
     assert.deepEqual(JSON.parse(db.sql.prepare('SELECT clues_found FROM games WHERE id = ?').get(jar.game).clues_found), ['mentoring', 'message']);
@@ -416,7 +418,8 @@ test('0006 적용 전 D1: 조사·단서 첨부가 멈추지 않고 예전처럼
   // 단서 내용은 예전처럼 처음부터 보낸다 (찾은 기록이 없으니 새로고침 뒤에도 수첩에 내용이 남게)
   assert.ok((await request('session')).data.clues.every(c => c.detail));
   // 대화로 얻는 메시지 카드: 기록 열이 없어도 질문은 저장되고 카드는 응답으로 받는다
-  const gained = await ask('kim', '멘토링 이야기 좀 해 주세요.', { type: 'clue', id: 'mentoring' });
+  assert.equal((await ask('kim', '멘토링 이야기 좀 해 주세요.', { type: 'clue', id: 'mentoring' })).code, 200);
+  const gained = await ask('kim', '어제 주고받았다는 메시지 보여 줄 수 있어?');
   assert.equal(gained.code, 200);
   assert.equal(gained.data.turn.gained?.id, 'message');
   assert.equal((await request('reset', {})).data.found, undefined);
