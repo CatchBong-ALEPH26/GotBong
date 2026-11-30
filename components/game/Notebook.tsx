@@ -80,11 +80,12 @@ const MAT = "mat:";
 
 /**
  * 1쪽: 단서 노트. 이름·위치·사실 텍스트만 적는다 (규칙 v2 4장). 맨 위 "사건 개요"를 고르면 오른쪽에 시작 영상 장면 액자가 걸린다.
- * 물증: 대화 중에 상대가 보여 준 자료를 물건 모양 그대로 따로 보관한다. 단서 카드(5장)와 별개이고 해금·채점에는 쓰지 않는다.
+ * 물증: 대화 중에 상대가 보여 준 자료를 물건 모양 그대로 따로 보관한다. 단서 카드와 별개이고 해금·채점에는 쓰지 않는다.
  * 물증 자체를 내미는 길은 없고, 그 자료가 붙은 증언을 내민다 (지금 서버 규칙 그대로, 보여 준 본인에게도 가능).
  * 단 출입통제 장치에서 확보한 출입기록 줄(kind record)도 물증 칸에 들어가고, 이것은 그대로 내밀 수 있다.
+ * 겉보기와 정체가 다른 단서(보조배터리)는 "뒤집어 살펴보기"를 누르면 뒷면 그림과 정체가 드러난다.
  */
-function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string) => void }) {
+function CluePages({ view, actions, onPresent }: { view: GameView; actions: GameActions; onPresent: (id: string) => void }) {
   const [pick, setPick] = useState<string | null>(view.evidence[0]?.id ?? null);
   const cur = view.evidence.find((c) => c.id === pick) ?? null;
   const mats = view.messages.filter((m): m is Message & { material: NonNullable<Message["material"]> } => !!m.material);
@@ -110,6 +111,13 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
       </div>
     </div>
   );
+  // 방금 뒤집어 본 단서: 뒤집히는 움직임과 도장을 이때만 보여 준다 (다시 열면 결과만)
+  const [flipped, setFlipped] = useState<string | null>(null);
+  const flip = (id: string) => {
+    actions.reveal(id);
+    setFlipped(id);
+    play("found");
+  };
   const shownTo = (id: string) => [...new Set(view.messages.filter((m) => m.clueIds.includes(id)).map((m) => m.suspectId))];
   return (
     <>
@@ -162,13 +170,21 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
           <div className="clue-detail">
             <p className="pencil small">{KIND_LABEL[cur.kind]} · {cur.place}{cur.timeLabel ? ` · ${cur.timeLabel}` : ""}</p>
             {cur.kind === "scene" && cur.form ? (
-              <ClueCard form={cur.form} title={cur.name} text={cur.text} size="sm" />
+              <div className={`cc-flip ${flipped === cur.id ? "flipping" : ""}`} key={`${cur.id}-${cur.reveal?.done ? "back" : "front"}`}>
+                <ClueCard form={cur.form} title={cur.name} text={cur.text} image={cur.image} size="sm" />
+                {cur.reveal?.done && <span className={`reveal-stamp ${flipped === cur.id ? "fresh" : ""}`}>알고 보니 외장하드!</span>}
+              </div>
             ) : cur.kind === "record" && cur.row && view.accessLog ? (
               <RecordCard row={cur.row} place={view.accessLog.place} />
             ) : (
               <p className="ink">{cur.text}</p>
             )}
             {cur.material && <ClueCard form={cur.material.form} title={cur.material.title} text={cur.material.text} size="sm" />}
+            {cur.reveal && !cur.reveal.done && (
+              <button className="paper-btn" onClick={() => flip(cur.id)}>
+                <PixelIcon name="look" size={12} /> 뒤집어 살펴보기
+              </button>
+            )}
             {shownTo(cur.id).length > 0 && <p className="pencil small">내밀어 본 사람 · {shownTo(cur.id).map(nameOf).join(", ")}</p>}
             {!view.me.submitted && (
               <button className="paper-btn" onClick={() => onPresent(cur.id)}>

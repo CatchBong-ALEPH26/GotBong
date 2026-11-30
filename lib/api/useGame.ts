@@ -1,7 +1,7 @@
 "use client";
 
 // 게임 API(app/api/*)에 붙는 게임 상태. 명세: docs/game/HANDOFF.md §3, 연결 안내: docs/game/INTEGRATION.md
-// 서버가 아는 것: 사건 소개, 단서 카드 5장, 용의자, 대화 기록, 남은 질문, 결과, 현장에서 찾은 단서(found).
+// 서버가 아는 것: 사건 소개, 단서 카드(현장 4장 + 대화 2장), 용의자, 대화 기록, 남은 질문, 결과, 현장에서 찾은 단서(found).
 // 화면만 아는 것(이 브라우저의 localStorage): 수사 시작 여부, 단서를 찾은 시각·자리, 밑줄 메모, 연필 선, 내가 낸 답.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccessLog, Accusation, Contradiction, Emotion, Evidence, GameView, Material, Message, Note, PublicScenario } from "@/lib/view/types";
@@ -67,8 +67,9 @@ type Local = {
   contradictions: Contradiction[];
   mine: Accusation | null;
   secured: Record<string, number>; // 확보한 출입기록 순번 → 확보한 시각
+  revealed: string[]; // 수첩에서 뒤집어 정체를 확인한 단서 id (보조배터리)
 };
-const emptyLocal: Local = { started: false, found: {}, spots: {}, checked: [], notes: [], contradictions: [], mine: null, secured: {} };
+const emptyLocal: Local = { started: false, found: {}, spots: {}, checked: [], notes: [], contradictions: [], mine: null, secured: {}, revealed: [] };
 
 /** record: 출입통제 장치를 조회했을 때의 출입기록 */
 export type InvestigateResult = { evidence: Evidence | null; isNew: boolean; text: string; record?: AccessLog };
@@ -80,6 +81,8 @@ export type GameActions = {
   investigate: (spotId: string) => Promise<InvestigateResult>;
   /** 출입기록 한 줄을 물증으로 확보한다 (이 브라우저에만 기억, 내밀 때 서버가 조회 여부를 확인한다) */
   secureRecord: (no: string) => void;
+  /** 뒤집어 보면 정체가 드러나는 단서(보조배터리)를 뒤집어 본다 (이 브라우저에만 기억) */
+  reveal: (clueId: string) => void;
   /** clueIds: 함께 내미는 증거 (최대 MAX_EVIDENCE 개, 없으면 빈 배열) */
   ask: (input: { suspectId: string; question: string; clueIds: string[] }) => Promise<AskResult>;
   pinNote: (messageId: string, text: string) => void;
@@ -169,15 +172,19 @@ function buildScenario(s: Session): PublicScenario {
   };
 }
 
-function clueEvidence(s: Session, id: string, foundAt: number): Evidence | null {
+function clueEvidence(s: Session, id: string, foundAt: number, revealed: string[] = []): Evidence | null {
   const c = s.clues.find((x) => x.id === id);
   if (!c) return null;
   const meta = CLUE_META[id];
+  // 겉보기와 정체가 다른 물건: 뒤집어 보기 전에는 겉보기 글과 앞면 그림, 뒤집어 본 뒤에는 서버 카드 내용과 뒷면 그림
+  const rv = meta?.reveal;
+  const done = !!rv && revealed.includes(id);
   return {
     id,
     kind: "scene",
-    name: c.title,
-    text: c.detail ?? "",
+    name: rv && done ? rv.name : c.title,
+    text: rv && !done ? rv.cover : c.detail ?? "",
+    ...(rv ? { image: done ? rv.back : rv.front, reveal: { done } } : {}),
     icon: meta?.icon ?? TESTIMONY_ICON,
     form: meta?.form ?? "paper",
     place: fillVictim(meta?.place ?? "", s.victim),
@@ -317,7 +324,7 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
     const scenario = buildScenario(session);
     const nameOf = (id: string) => session.npcs.find((n) => n.id === id)?.name ?? "";
     const messages = session.turns.map(toMessage);
-    const clues = Object.entries(local.found).flatMap(([id, at]) => clueEvidence(session, id, at) ?? []);
+    const clues = Object.entries(local.found).flatMap(([id, at]) => clueEvidence(session, id, at, local.revealed) ?? []);
     const said: Evidence[] = session.turns.map((t, i) => ({
       id: `turn:${t.id}`,
       kind: "testimony",
@@ -466,6 +473,7 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
     },
     [update],
   );
+  const reveal = useCallback((id: string) => update((l) => (l.revealed.includes(id) ? l : { ...l, revealed: [...l.revealed, id] })), [update]);
   const secureRecord = useCallback((no: string) => update((l) => (no in l.secured ? l : { ...l, secured: { ...l.secured, [no]: Date.now() } })), [update]);
   const unpinNote = useCallback((noteId: string) => update((l) => ({ ...l, notes: l.notes.filter((n) => n.id !== noteId) })), [update]);
   const addContradiction = useCallback(
@@ -476,8 +484,8 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
   const removeContradiction = useCallback((id: string) => update((l) => ({ ...l, contradictions: l.contradictions.filter((c) => c.id !== id) })), [update]);
 
   const actions = useMemo(
-    () => ({ beginInvestigation, investigate, secureRecord, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset }),
-    [beginInvestigation, investigate, secureRecord, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset],
+    () => ({ beginInvestigation, investigate, secureRecord, reveal, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset }),
+    [beginInvestigation, investigate, secureRecord, reveal, ask, pinNote, unpinNote, addContradiction, removeContradiction, accuse, reset],
   );
   return { view, error, retry: load, actions };
 }

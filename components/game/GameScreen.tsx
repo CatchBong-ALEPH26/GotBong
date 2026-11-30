@@ -71,9 +71,9 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
   // 방금 받은 답변에 자료나 새 단서 카드가 딸려 왔으면 대사창 위에 물건 모양으로 띄운다.
   const gainedClue = answerMsg?.gainedClueId ? view.evidence.find((e) => e.id === answerMsg.gainedClueId) : undefined;
   const gain = gainedClue
-    ? { label: "새 단서 · 수첩에 적었다", form: gainedClue.form ?? "paper", title: gainedClue.name, text: gainedClue.text }
+    ? { label: "새 단서 · 수첩에 적었다", form: gainedClue.form ?? "paper", title: gainedClue.name, text: gainedClue.text, image: gainedClue.image }
     : answerMsg?.material
-      ? { label: "물증 · 수첩 단서 노트에 보관했다", form: answerMsg.material.form, title: answerMsg.material.title, text: answerMsg.material.text }
+      ? { label: "물증 · 수첩 단서 노트에 보관했다", form: answerMsg.material.form, title: answerMsg.material.title, text: answerMsg.material.text, image: undefined }
       : null;
   const talkEmotion = dialog.kind === "thinking" ? "neutral" : (answerMsg ?? lastMsg)?.emotion ?? "neutral";
 
@@ -339,7 +339,7 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
         {gain && !closeup && !card && (
           <div className="gain-card" role="status">
             <span className="px-tag">{gain.label}</span>
-            <ClueCard form={gain.form} title={gain.title} text={gain.text} size="md" />
+            <ClueCard form={gain.form} title={gain.title} text={gain.text} image={gain.image} size="md" />
           </div>
         )}
         {talking && talker && (

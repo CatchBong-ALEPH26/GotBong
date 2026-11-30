@@ -27,14 +27,24 @@ test('all 48 casts exist without person duplication or role disclosure',()=>{
   assert.deepEqual(Object.keys(ROLE_NAMES),['A','B','C','D']);
 });
 
-test('four physical scene clues plus one private messenger clue',()=>{
-  assert.equal(clues.length,5);
-  assert.equal(new Set(clueIds).size,5);
+test('four physical scene clues plus two clues gained in conversation',()=>{
+  assert.equal(clues.length,6);
+  assert.equal(new Set(clueIds).size,6);
   assert.deepEqual(Object.keys(SPOT_TO_CLUE).sort(),['desk-usb','mentoring-sheet','pc-chrome','pc-devices']);
   assert.equal(clues.find(c=>c.id==='message').spot,null);
   assert.equal(clues.find(c=>c.id==='message').form,'phone');
   assert.equal(clues.find(c=>c.id==='usb').form,'object');
   assert.equal(clues.find(c=>c.id==='mentoring').form,'paper');
+  assert.equal(clues.find(c=>c.id==='powerbank').spot,null);
+  assert.equal(clues.find(c=>c.id==='powerbank').form,'object');
+  // 대화로 주는 카드: 푸념 메시지는 {A}, 보조배터리는 범인 {D}만 준다
+  const givers=Object.entries(roles).flatMap(([r,x])=>x.facts.filter(f=>f.gives).map(f=>[r,f.id,f.gives]));
+  assert.deepEqual(givers,[['A','a_message','message'],['D','d_powerbank','powerbank']]);
+  // 보조배터리 사실은 처음부터 알고(양 갈래 공통), 정체를 인정하면 철회된다
+  const pb=roles.D.facts.find(f=>f.id==='d_powerbank');
+  assert.ok(pb.start&&!pb.branch);
+  assert.deepEqual(pb.revokedBy,['d_stage3_a','d_stage3_b']);
+  assert.doesNotMatch(pb.say,/저장장치|외장/,'처음에는 보조배터리라고만 말한다');
 });
 
 test('branch A/B never shares branch-exclusive alibis or witness knowledge',()=>{

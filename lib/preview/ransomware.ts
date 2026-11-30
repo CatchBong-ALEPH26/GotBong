@@ -37,13 +37,14 @@ const INTRO = [
   "질문은 20번까지 할 수 있고, 현장 조사는 질문 횟수에 포함되지 않습니다.",
 ].join("\n");
 
-/** 단서 5장 (시나리오 5.1절의 "화면에 나오는 글"). {역할}은 배정된 사람 이름으로 바뀐다. */
+/** 단서 카드 (시나리오 5.1절의 "화면에 나오는 글" + 대화로 얻는 보조배터리). {역할}은 배정된 사람 이름으로 바뀐다. */
 const CLUES: { id: string; title: string; detail: string }[] = [
   { id: "shortcut", title: "크롬 바로가기 속성", detail: "이름: Chrome\n실행 경로: 크롬 설치 폴더가 아닌 '공용 문서' 폴더의 파일\n바로가기 만든 날짜: 오늘 1시 10분쯤\n그 파일의 속성: 만든 날짜 오늘 1시 10분쯤 / 복사해 온 곳 'PowerBank'" },
   { id: "usblog", title: "USB 접속 기록", detail: "① {심부름}의 USB / 저장장치 / 32GB / 오늘 10시쯤 연결, 10시 반쯤 해제\n② PowerBank / 저장장치 / 1TB / 오늘 1시 5분쯤 연결, 1시 20분쯤 해제" },
   { id: "mentoring", title: "멘토링 신청표", detail: "전날 3시: {자랑}\n전날 4시 반: {불씨}" },
   { id: "usb", title: "키보드 옆 32GB USB", detail: "32GB USB\n뒷면 이름 스티커: {심부름}\n파일이 하나도 없다." },
   { id: "message", title: "스마트폰의 푸념 메시지", detail: "전날 밤 9시쯤\n{불씨}: 포폴 이렇게 할 거면 딴 거 알아보래. 사람들 다 듣는 데서. 그냥은 못 넘어가." },
+  { id: "powerbank", title: "검은 보조배터리", detail: "겉면 글씨: PowerBank\n뒤집어 보니 충전용 단자가 없고 USB-C 데이터 단자 하나뿐이다.\n뒷면 라벨: 외장 저장장치 1TB\n보조배터리가 아니라 외장하드다." },
 ];
 const SPOT_TO_CLUE: Record<string, string> = { "pc-chrome": "shortcut", "pc-devices": "usblog", "desk-usb": "usb", "mentoring-sheet": "mentoring" };
 
@@ -181,6 +182,12 @@ export async function previewApi(path: string, body?: unknown): Promise<unknown>
       if (!st.found.includes("message")) {
         st.found.push("message");
         gained = clue(st, "message");
+      }
+    } else if (role === "불씨" && /배터리|PowerBank|파워뱅크/i.test(b.question)) {
+      reply = "응, 있어. 이거. 그냥 보조배터리야.";
+      if (!st.found.includes("powerbank")) {
+        st.found.push("powerbank");
+        gained = clue(st, "powerbank");
       }
     } else {
       const hit = Object.values(MATERIALS).find((m) => m.role === role && m.ask.test(b.question) && !st.turns.some((t) => t.material?.id === m.material.id));
