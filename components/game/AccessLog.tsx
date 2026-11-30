@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- 픽셀 아이콘 */
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { AccessLog, AccessRow } from "@/lib/view/types";
 import { Modal } from "@/components/ui/Modal";
 import { PixelIcon } from "@/components/pixel/PixelIcon";
@@ -31,6 +31,49 @@ export function AccessLogPanel(props: { log: AccessLog; secured: string[]; done:
   const [gained, setGained] = useState<AccessRow | null>(null);
   const cur = log.rows.find((r) => r.no === pick) ?? null;
   const has = (no: string) => secured.includes(no);
+
+  // 기록 상세는 표 위에 겹쳐 뜨고, 제목 줄을 끌어 조회 창 안 어디로든 옮길 수 있다(봉경 요청 2026-11-30).
+  // 위치는 이 창이 열려 있는 동안만 기억한다. 좁은 화면에서는 상세가 표 아래에 붙으므로 옮기지 않는다.
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const detailRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ px: number; py: number; ox: number; oy: number; min: { x: number; y: number }; max: { x: number; y: number } } | null>(null);
+  const narrow = () => window.matchMedia("(max-width: 560px)").matches;
+  /** 지금 위치에서 조회 창 안쪽(여백 8px)으로 움직일 수 있는 범위 */
+  function bounds() {
+    const el = detailRef.current;
+    const box = el?.closest(".access");
+    if (!el || !box) return null;
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    const m = 8;
+    return {
+      min: { x: offset.x + b.left + m - r.left, y: offset.y + b.top + m - r.top },
+      max: { x: offset.x + b.right - m - r.right, y: offset.y + b.bottom - m - r.bottom },
+    };
+  }
+  const clamp = (v: number, lo: number, hi: number) => Math.max(Math.min(lo, hi), Math.min(Math.max(lo, hi), v));
+  function startDrag(e: PointerEvent<HTMLElement>) {
+    if (e.button !== 0 || narrow()) return;
+    const b = bounds();
+    if (!b) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { px: e.clientX, py: e.clientY, ox: offset.x, oy: offset.y, ...b };
+  }
+  function moveDrag(e: PointerEvent<HTMLElement>) {
+    const d = drag.current;
+    if (!d) return;
+    setOffset({ x: clamp(d.ox + e.clientX - d.px, d.min.x, d.max.x), y: clamp(d.oy + e.clientY - d.py, d.min.y, d.max.y) });
+  }
+  /** 키보드로도 옮긴다: 방향키 16px, Home 처음 자리 */
+  function keyMove(e: KeyboardEvent<HTMLElement>) {
+    if (e.key === "Home") return setOffset({ x: 0, y: 0 });
+    const step = { ArrowLeft: [-16, 0], ArrowRight: [16, 0], ArrowUp: [0, -16], ArrowDown: [0, 16] }[e.key];
+    const b = step && !narrow() && bounds();
+    if (!step || !b) return;
+    e.preventDefault();
+    setOffset((o) => ({ x: clamp(o.x + step[0], b.min.x, b.max.x), y: clamp(o.y + step[1], b.min.y, b.max.y) }));
+  }
 
   function secure(r: AccessRow) {
     play("found");
@@ -83,9 +126,19 @@ export function AccessLogPanel(props: { log: AccessLog; secured: string[]; done:
             ))}
           </div>
           {cur && (
-            <section className="access-detail" aria-label="기록 상세">
-              <h3 className="access-detail-title">
+            <section ref={detailRef} className="access-detail" aria-label="기록 상세" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+              <h3
+                className="access-detail-title"
+                onPointerDown={startDrag}
+                onPointerMove={moveDrag}
+                onPointerUp={() => (drag.current = null)}
+                onPointerCancel={() => (drag.current = null)}
+                onKeyDown={keyMove}
+                tabIndex={0}
+                aria-label="기록 상세 · 끌거나 방향키로 옮길 수 있다"
+              >
                 <span className="access-mark big" aria-hidden="true">!</span> 기록 상세
+                <span className="access-grip" aria-hidden="true">⠿</span>
               </h3>
               <dl className="access-kv">
                 <dt>순번</dt>
