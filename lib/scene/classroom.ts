@@ -3,7 +3,7 @@
 // 좌표는 public/game/scenes/classroom.png(1536×864) 기준 %.
 //
 // 배경 구조(2026-11-27): 왼쪽 벽에 창문 없음, 게시판 없음. 긴 책상 2줄(왼쪽 4자리, 오른쪽 3자리). 실제 강의실은 4줄이지만 화면에는 2줄만 그렸다.
-// 강사님 자리는 오른쪽 뒤, 책상 위에 모니터·본체·키보드·USB가 보인다. 멘토링 신청표는 스크린 오른쪽 벽에 붙은 종이.
+// 강사님 자리는 오른쪽 뒤, 책상 위에 모니터·본체·키보드·USB가 보인다(2026-11-30: 강사님은 책상 건너편에 앉으므로 모니터는 뒷면, 키보드는 모니터 뒤쪽, 본체는 뒷면이 보인다). 멘토링 신청표는 스크린 오른쪽 벽에 붙은 종이.
 // 그림을 다시 그리면 hotspots·people 좌표만 고치면 된다. 그림 지시문: docs/design/drafts/briefs/ransomware-classroom.md
 import type { Closeup, ClueForm, Emotion, Scene } from "@/lib/view/types";
 
@@ -76,7 +76,7 @@ export const classroom: Scene = {
     // 강사님 자리
     { id: "teacher-monitor", label: "강사님의 모니터", x: 70.6, y: 31.9, w: 6.4, h: 9.6, closeup: "teacher-pc" },
     { id: "teacher-tower", label: "강사님 컴퓨터 본체", x: 77.6, y: 33, w: 3.3, h: 8.6 },
-    { id: "teacher-kb", label: "강사님의 키보드", x: 72.9, y: 41.3, w: 5.6, h: 2 },
+    { id: "teacher-kb", label: "강사님의 키보드", x: 71.2, y: 39.6, w: 5.5, h: 1.8 },
     { id: "desk-usb", label: "강사님 키보드 옆", x: 79.9, y: 40.3, w: 3, h: 3.2 },
     // 수강생 자리 (단서 없음)
     { id: "monitor", label: "수강생 자리의 모니터", x: 12.8, y: 46.2, w: 36, h: 8.6 },
