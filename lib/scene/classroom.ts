@@ -74,9 +74,9 @@ export const classroom: Scene = {
     // 출입통제 장치: 그림(ACCESS_PANEL)보다 조금 넓게 눌리게 한다
     { id: "door-lock", label: "출입통제 장치", x: 89.6, y: 29.8, w: 3.2, h: 9.2 },
     // 강사님 자리
-    { id: "teacher-monitor", label: "강사님의 모니터", x: 70.6, y: 31.9, w: 6.4, h: 9.6, closeup: "teacher-pc" },
-    { id: "teacher-tower", label: "강사님 컴퓨터 본체", x: 77.6, y: 33, w: 3.3, h: 8.6 },
-    { id: "teacher-kb", label: "강사님의 키보드", x: 71.2, y: 39.6, w: 5.5, h: 1.8 },
+    { id: "teacher-monitor", label: "강사님의 모니터", x: 70.6, y: 32.9, w: 6.4, h: 9.6, closeup: "teacher-pc" },
+    { id: "teacher-tower", label: "강사님 컴퓨터 본체", x: 77.6, y: 33.8, w: 3.3, h: 8.6 },
+    { id: "teacher-kb", label: "강사님의 키보드", x: 71.2, y: 40.6, w: 5.5, h: 1.8 },
     { id: "desk-usb", label: "강사님 키보드 옆", x: 79.9, y: 40.3, w: 3, h: 3.2 },
     // 수강생 자리 (단서 없음)
     { id: "monitor", label: "수강생 자리의 모니터", x: 12.8, y: 46.2, w: 36, h: 8.6 },

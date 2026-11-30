@@ -62,13 +62,16 @@ export function IntroScreen({ view, onStart }: { view: GameView; onStart: () => 
   useEffect(() => {
     if (done) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyS" && !e.repeat) {
+      // 키 위치(code)와 글자(key) 둘 다 본다: 키보드 배열·한글 입력기에 따라 한쪽만 맞을 수 있다.
+      const isS = e.code === "KeyS" || e.key.toLowerCase() === "s" || e.key === "ㄴ";
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && isS && !e.repeat) {
         e.preventDefault();
         setElapsed(total);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // 캡처 단계에서 먼저 받아, 다른 요소가 키 입력을 막아도 건너뛸 수 있게 한다.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [done, total]);
 
   // 장면이 바뀔 때 짧은 소리, 자막이 찍히는 동안 타자 소리.
