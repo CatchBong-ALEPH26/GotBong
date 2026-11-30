@@ -206,9 +206,9 @@ test('질문: 반려·명확화는 차감 없음, 멱등성, 첨부로 해금, �
   assert.equal((await request('question', { npc: 'kim', question: '짧은 ID', requestId: 'short' })).code, 400);
 });
 
-test('증언 속 자료·대화 단서: 영수증은 갈래별 내용으로 한 번만, 푸념 메시지 카드는 질문과 같은 저장으로 기록되고 새로고침해도 남는다', async t => {
+test('증언 속 자료·대화 단서: 갈래별 영수증, 멘토링 독백, 신청표 없이 푸념 메시지를 얻고 동기를 자백받는다', async t => {
   for (const alibi of ['A', 'B']) {
-    const { db, request, ask, fixCast, jar } = start(t);
+    const { db, request, ask, fixCast, unlocked, jar } = start(t);
     await request('session');
     fixCast(alibi);
     const location = await ask('kim', '1시쯤 어디 계셨어요?');
@@ -219,13 +219,20 @@ test('증언 속 자료·대화 단서: 영수증은 갈래별 내용으로 한 
     assert.equal(/추가 주문/.test(a0.data.turn.material.text), alibi === 'A', alibi + ' 갈래 영수증 내용');
     assert.equal((await ask('kim', '1시쯤 식당에 누구랑 있었어요?')).data.turn.material, undefined, '같은 자료는 다시 띄우지 않는다');
 
-    assert.equal((await request('investigate', { spot: 'mentoring-sheet' })).data.clue.id, 'mentoring');
-    const hinted = await ask('kim', '멘토링 이야기 좀 해 주세요.', { type: 'clue', id: 'mentoring' });
+    const mentoringQuestion = '어제 멘토링 어땠어요?';
+    assert.equal((await ask('hwanggh', '점심에 뭐 했어요?')).data.thought, undefined);
+    const mentoring = await ask('hwanggh', mentoringQuestion);
+    assert.match(mentoring.data.turn.reply, /더 하고 싶지 않아/);
+    assert.equal(mentoring.data.thought, '멘토링 얘기를 피하는 게 수상하다. 같은 날 멘토링을 받은 다른 사람에게도 그날 분위기를 물어보자.');
+    assert.equal((await ask('hwanggh', mentoringQuestion)).data.thought, undefined, '한 게임에 한 번만 독백을 표시한다');
+    assert.equal((await ask('kim', '어제 주고받은 메시지 보여 줄 수 있어?')).data.turn.gained, undefined, '메시지 얘기를 먼저 들어야 한다');
+    const hinted = await ask('kim', '어제 멘토링 때 분위기는 어땠어요?');
+    assert.match(hinted.data.turn.reply, /메시지도 좀 주고받/);
     assert.equal(hinted.data.turn.gained, undefined, '지적을 인정하는 답에서는 메시지 카드를 아직 주지 않는다');
     const a1 = await ask('kim', '어제 주고받았다는 메시지 보여 줄 수 있어?');
     assert.equal(a1.data.turn.gained?.id, 'message');
     assert.match(a1.data.turn.gained.detail, /건희/, '메시지 카드는 배정된 이름으로 치환');
-    assert.deepEqual(JSON.parse(db.sql.prepare('SELECT clues_found FROM games WHERE id = ?').get(jar.game).clues_found), ['mentoring', 'message']);
+    assert.deepEqual(JSON.parse(db.sql.prepare('SELECT clues_found FROM games WHERE id = ?').get(jar.game).clues_found), ['message']);
 
     // 새로고침: 대화 기록에 자료·얻은 카드가 남고, 메시지 카드는 찾은 단서로 내용이 보인다
     const snap = (await request('session')).data;
@@ -233,8 +240,11 @@ test('증언 속 자료·대화 단서: 영수증은 갈래별 내용으로 한 
     assert.equal(snap.turns.find(t => t.id === a1.data.turn.id).gained.id, 'message');
     assert.ok(snap.found.includes('message'));
     assert.ok(snap.clues.find(c => c.id === 'message').detail);
-    // 이제 범인에게 메시지를 내밀 수 있다
-    assert.equal((await ask('hwanggh', '이 메시지는요?', { type: 'clue', id: 'message' })).code, 200);
+    const confession = await ask('hwanggh', '', { type: 'clue', id: 'message' });
+    assert.equal(confession.code, 200);
+    assert.equal(confession.data.used, 0, '증거만 내밀면 질문 횟수를 쓰지 않는다');
+    assert.match(confession.data.turn.reply, /복수/);
+    assert.ok(unlocked('D').includes('d_motive_' + alibi.toLowerCase()));
   }
 });
 

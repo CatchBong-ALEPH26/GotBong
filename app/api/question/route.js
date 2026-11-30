@@ -8,7 +8,7 @@ import { fill } from "../../../lib/game/josa.mjs";
 import { roleOf, templateVars, chargeFor, updateLows, MAX_ATTACH_PER_MESSAGE } from "../../../lib/game/game.mjs";
 import { modelFromEnv, LlmError } from "../../../lib/ai/llm.mjs";
 import { runQuestion } from "../../../lib/ai/pipeline.mjs";
-import { say, hints, pickThought, rejectThought } from "../../../lib/game/data/thoughts.mjs";
+import { say, hints, pickThought, rejectThought, mentoringFollowUp } from "../../../lib/game/data/thoughts.mjs";
 
 import {
   GameHttpError,
@@ -263,6 +263,10 @@ export async function POST(request) {
       const { lows, hint } = updateLows(game.tally.lows, answer.hintFlags);
       tally.lows = lows;
       if (hint) thought = pickThought(hints[hint], game.revision);
+      if (question && roleId === 'D' && answer.disclosed.includes('d_mood') && !tally.mentoringThoughtShown) {
+        thought = mentoringFollowUp;
+        tally.mentoringThoughtShown = true;
+      }
     }
 
     if (!answered) {

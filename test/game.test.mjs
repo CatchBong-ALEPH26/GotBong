@@ -237,7 +237,7 @@ async function play(cast) {
   const d3a = await ask('D', '이 기록은요?', clue('usblog'));
   assert.ok(!d3a.facts.includes('d_stage3_' + b), '바로가기 속성 없이 3단계는 깨지지 않는다');
   has(await ask('D', '이 바로가기는요?', clue('shortcut')), 'd_stage3_' + b, 'M03');
-  const a2 = await ask('A', '멘토링 이야기 좀 해 주세요.', clue('mentoring'));
+  const a2 = await ask('A', '멘토링 이야기 좀 해 주세요.');
   has(a2, 'a_correction', '멘토링 지적 인정');
   assert.ok(!a2.facts.includes('a_message'), '지적을 인정한 답에서는 메시지 존재만 흘리고 메시지는 아직 열리지 않는다');
   has(await ask('A', '어제 주고받았다는 메시지 보여 줄 수 있어?'), 'a_message', '푸념 메시지 획득');
@@ -394,12 +394,11 @@ test('해금 조건: 질문에 해당하는 잠긴 증언의 필수 증거와 �
 
   assert.deepEqual(applyJudgement('B', game.B, 'b_witness').newly, []);
   assert.deepEqual(applyJudgement('B', game.B, 'b_witness', { disclosed: ['b_studylog'] }).newly, ['b_witness']);
-  // 메시지는 지적을 먼저 인정해야 열린다(신청표만 보여 주고 메시지를 바로 물어도 안 열림)
+  // 메시지는 신청표 없이 얻을 수 있지만 지적을 먼저 인정해야 열린다.
   assert.deepEqual(applyJudgement('A', game.A, 'a_message', { evidence: ['clue:mentoring'] }).newly, []);
-  const a = applyJudgement('A', game.A, 'a_correction', { evidence: ['clue:mentoring'] });
+  const a = applyJudgement('A', game.A, 'a_correction');
   assert.deepEqual(a.newly, ['a_correction', 'a_message_hint'], '지적을 인정하면 메시지를 주고받았다는 말도 함께 흘린다');
   assert.deepEqual(applyJudgement('A', a.state, 'a_message').newly, ['a_message']);
-  assert.deepEqual(applyJudgement('A', game.A, 'a_correction').newly, []);
 });
 
 test('시나리오 데이터: 잠긴 사실마다 질문 의도 안내, 필요 근거·앞 단계는 실제 ID, 예전 조건 문법 없음', async () => {
@@ -514,15 +513,14 @@ test('무고한 NPC는 첨부와 무관하게 직접 겪은 일을 사실대로 
 
 test('멘토링에서 지적받은 사실은 답하고, 푸념 메시지 카드는 시나리오에 맞춰 보여 준다', async () => {
   const game = { cast: { ...allCasts[0], _alibi: 'A' }, victim: FIXED_VICTIM, state: initialState('A') };
-  const ask = (question, attach) => runQuestion({ model: fixture, game, roleId: 'A', question, attach, history: [] });
-  const bare = await ask('정말 칭찬만 받았어?');
-  assert.ok(bare.disclosed.includes('a_correction'));
-  assert.ok(!bare.disclosed.includes('a_message'));
-  const answer = await ask('정말 칭찬만 받았어?', { type: 'clue', id: 'mentoring', title: '신청표' });
+  const ask = question => runQuestion({ model: fixture, game, roleId: 'A', question, history: [] });
+  const answer = await ask('정말 칭찬만 받았어?');
+  assert.ok(answer.disclosed.includes('a_correction'));
   assert.ok(answer.disclosed.includes('a_message_hint'));
   assert.ok(!answer.disclosed.includes('a_message'));
   game.state.A = answer.state;
-  assert.ok((await ask('어제 주고받은 메시지 보여 줘.')).disclosed.includes('a_message'));
+  assert.ok(!(await ask('정말 칭찬만 받았어?')).disclosed.includes('a_message_hint'));
+  assert.ok((await ask('멘토링 끝나고 주고받은 메시지 보여 줘.')).disclosed.includes('a_message'));
 });
 
 test('역할의 상황별 성격은 대화 AI에 전달하고 증거 검사에는 전달하지 않는다', async () => {
