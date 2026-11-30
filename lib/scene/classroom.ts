@@ -29,7 +29,7 @@ export const ACCESS_LOG_ICON = "/game/items/access-log.svg";
  * 강의실 출입구 옆 벽의 출입통제 장치. 배경 그림에 없어서 화면 요소(Stage의 AccessPanel)로 얹는다.
  * 누르면 출입기록 조회 창이 열린다(서버 /api/investigate 의 door-lock). 단서 카드 5장과 별개인 물증이다.
  */
-export const ACCESS_PANEL = { x: 90.3, y: 31, w: 2, h: 6.6 };
+export const ACCESS_PANEL = { x: 89.8, y: 31, w: 2.6, h: 6.6 };
 
 /**
  * 서버 단서 카드(clues[].id)를 화면에 놓을 때 쓰는 형태·그림·자리·시각 (시나리오 5.1절).

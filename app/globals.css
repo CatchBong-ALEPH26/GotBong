@@ -804,7 +804,8 @@ button.px-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset:
 .story-close { position: absolute; top: 12px; right: 12px; z-index: 1; }
 
 /* ---------- 출입통제 장치와 출입기록 조회 (디자인 시안 2026-11-30) ---------- */
-.access-panel { position: absolute; pointer-events: none; filter: drop-shadow(0 0 0.12cqi rgb(255 211 107 / 0.95)) drop-shadow(0 0 0.4cqi rgb(255 211 107 / 0.55)); }
+/* 오른쪽 벽은 안쪽으로 비스듬히 들어가므로(가까운 오른쪽이 크다) 벽에 붙은 오른쪽 모서리를 축으로 돌려 원근을 맞춘다 */
+.access-panel { position: absolute; pointer-events: none; transform: perspective(80px) rotateY(-35deg); transform-origin: 100% 50%; filter: drop-shadow(0 0 0.12cqi rgb(255 211 107 / 0.95)) drop-shadow(0 0 0.4cqi rgb(255 211 107 / 0.55)); }
 .access-panel-screen { animation: access-blink 2.4s steps(1) infinite; }
 @keyframes access-blink { 50% { fill: #4f86f0; } }
 
