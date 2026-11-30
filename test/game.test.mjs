@@ -18,7 +18,7 @@ import { characterIds, characters } from '../lib/game/data/characters.mjs';
 import { roles, roleIds } from '../lib/game/data/case.mjs';
 import { ALIBIS, FIXED_VICTIM, availableFacts, getMaterial, scoreGrade, accessLog, accessLogView } from '../lib/game/data/ransomware.mjs';
 import { victims } from '../lib/game/data/victims.mjs';
-import { addressTable, characterBlock } from '../lib/ai/prompts.mjs';
+import { characterBlock, draftSystem } from '../lib/ai/prompts.mjs';
 
 test('조사: 받침 유무와 ㄹ 받침', () => {
   assert.equal(josa('곽도현', '이/가'), '곽도현이');
@@ -104,14 +104,15 @@ test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, �
   }
 });
 
-test('호칭: 윤찬은 씨, 나머지는 님', () => {
+test('호칭: 수강생에게는 이름만 쓰고 강사님은 직함을 쓴다', () => {
   const game = { cast: { A: 'hwangyc', B: 'kim', C: 'won', D: 'hwanggh' }, victim: '곽도현' };
-  assert.match(addressTable(game, 'hwangyc'), /곽도현 → "도현씨"/);
-  assert.match(addressTable(game, 'kim'), /건희 → "건희님"/);
-  assert.match(addressTable(game, 'won'), /봉경 → "봉경님"/);
+  for (const roleId of roleIds) {
+    assert.match(draftSystem(game, roleId), /이름에 님이나 씨를 붙이지 않고/);
+    assert.match(draftSystem(game, roleId), /강사님이라는 직함/);
+  }
 });
 
-test('상태 기계: 해금은 단조, 거짓말은 철회, 앞 단계는 메시지 전 기록 기준, 건너뛴 단계는 함께 해결', () => {
+test('상태 기계: 단계는 순서대로 인정하고, 미리 제출한 근거는 다음 단계에서 쓴다', () => {
   let s = initialState('A').D;
   assert.deepEqual([...s.unlocked].sort(), availableFacts('D', 'A').filter(f => f.start).map(f => f.id).sort());
   // 앞 단계(d_stage3_a)가 안 풀렸으면 근거를 다 갖춰도 동기(d_motive_a) 불가
@@ -125,14 +126,17 @@ test('상태 기계: 해금은 단조, 거짓말은 철회, 앞 단계는 메시
   // 이전 메시지에서 보여 준 단서도 필요 근거로 인정된다 (지난 첨부 기록)
   s = applyJudgement('D', s, 'none', { evidence: ['clue:shortcut'] }).state;
   s = applyJudgement('D', s, 'none', { evidence: ['clue:usblog'] }).state;
-  // 3단계를 바로 깨면 건너뛴 2단계도 함께 해결 (시나리오 7.1)
-  const r2 = applyJudgement('D', s, 'd_stage3_a', { evidence: ['cite:c_witness_a'] });
-  assert.deepEqual(r2.newly, ['d_stage3_a', 'd_stage2_a']);
-  const view = factView('D', r2.state, r2.newly);
+  const premature = applyJudgement('D', s, 'd_stage3_a', { evidence: ['cite:c_witness_a'] });
+  assert.deepEqual(premature.newly, []);
+  const r2 = applyJudgement('D', premature.state, 'd_stage2_a');
+  assert.deepEqual(r2.newly, ['d_stage2_a']);
+  const r3 = applyJudgement('D', r2.state, 'd_stage3_a');
+  assert.deepEqual(r3.newly, ['d_stage3_a']);
+  const view = factView('D', r3.state, r3.newly);
   assert.ok(view.revoked.some(f => f.id === 'd_alibi_a'));
   assert.ok(view.fresh.some(f => f.id === 'd_stage3_a'));
   // 이미 풀린 사실은 다시 풀지 않는다
-  assert.deepEqual(applyJudgement('D', r2.state, 'd_stage3_a', {}).newly, []);
+  assert.deepEqual(applyJudgement('D', r3.state, 'd_stage3_a', {}).newly, []);
 });
 
 test('알리바이 갈래: 질문을 거듭해도 갈래가 유지되고 다른 갈래 사실은 상태·프롬프트에 섞이지 않는다', () => {
@@ -314,9 +318,9 @@ test('대사에 시트 항목명을 쓰면 추가 모델 호출 없이 대체한
 test('B 갈래 2단계: 뒷모습 목격 + 식당(증언 또는 영수증) + 자습실 기록 + 빈자리 증언, 저장 기록을 본 뒤에만', () => {
   const D0 = initialState('B').D;
   const base = ['cite:c_witness_b', 'cite:b_studylog', 'cite:b_witness'];
-  const withLog = { ...D0, unlocked: [...D0.unlocked, 'd_savelog_b'] };
+  const withLog = { ...D0, unlocked: [...D0.unlocked, 'd_savelog_b', 'd_stage1_b'] };
   for (const lunch of ['cite:a_lunch_b', 'cite:a_receipt_b']) {
-    assert.deepEqual(applyJudgement('D', { ...withLog, evidence: [...base, lunch] }, 'd_stage2_b').newly, ['d_stage2_b', 'd_stage1_b'], lunch);
+    assert.deepEqual(applyJudgement('D', { ...withLog, evidence: [...base, lunch] }, 'd_stage2_b').newly, ['d_stage2_b'], lunch);
   }
   assert.deepEqual(applyJudgement('D', { ...withLog, evidence: base }, 'd_stage2_b').newly, [], '식당 알리바이 근거 없이 불가');
   assert.deepEqual(applyJudgement('D', { ...D0, evidence: [...base, 'cite:a_receipt_b'] }, 'd_stage2_b').newly, [], '저장 기록을 보기 전에는 불가');
@@ -374,9 +378,10 @@ test('시나리오 데이터: 잠긴 사실마다 질문 의도 안내, 필요 �
   for (const r of roleIds) for (const f of roles[r].facts) if (f.branch) assert.ok(ALIBIS.includes(f.branch), f.id);
 });
 
-test('새 대화 모듈은 D에게 증거를 붙여 질문할 때만 검사 모델을 호출한다', async () => {
+test('D에게 제시한 증거를 다루는 질문에 검사 모델을 호출한다', async () => {
   const cast = { ...allCasts[0], _alibi: 'A' };
   const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
+  game.state.D.unlocked.push('d_stage1_a');
   const evidence = { type: 'turn', id: 'witness', npc: cast.C, reply: '강사님 자리에서 봤어.', facts: ['c_witness_a'] };
   async function ask(roleId, question, attach, remaining = 20) {
     const calls = [];
@@ -408,6 +413,7 @@ test('새 대화 모듈은 D에게 증거를 붙여 질문할 때만 검사 모�
 test('D는 자백 조건이 충족되면 필요한 인정이 빠진 초안을 시나리오 진술로 대체한다', async () => {
   const cast = { ...allCasts[0], _alibi: 'A' };
   const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
+  game.state.D.unlocked.push('d_stage1_a');
   const evidence = { type: 'turn', id: 'witness', npc: cast.C, reply: '강사님 자리에서 봤어.', facts: ['c_witness_a'] };
   const model = async (_task, request) => {
     assert.match(request.user, /\[이번에 반드시 인정할 진술\]/);
