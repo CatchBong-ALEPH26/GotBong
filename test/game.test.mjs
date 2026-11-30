@@ -9,7 +9,8 @@ globalThis.fetch = async (url, ...rest) => {
 };
 import { josa, fill, givenName } from '../lib/game/josa.mjs';
 import {
-  newCasting, initialState, applyJudgement, factView, publicCase, templateVars, roleOf, shuffle, lowFlags, progressOf
+  newCasting, initialState, applyJudgement, factView, publicCase, templateVars, roleOf, shuffle, lowFlags, progressOf,
+  attachList, attachListEvidence
 } from '../lib/game/game.mjs';
 import { runQuestion } from '../lib/ai/pipeline.mjs';
 import { fixture } from '../lib/ai/llm.mjs';
@@ -500,6 +501,47 @@ test('질문 처리: 판정을 먼저 기다리고 메인 모델은 한 번만, 
   const over = await run(two, 1);
   assert.equal(over.r.reason, 'over_remaining');
   assert.deepEqual(over.order, ['judge']);
+});
+
+test('증거 함께 내밀기: 한 메시지에 여러 증거를 내밀면 근거가 모두 쌓이고, 질문 수는 증거 수와 관계없다', async () => {
+  // 모양: 없음·하나(예전 기록)·여러 개
+  assert.deepEqual(attachList(null), []);
+  assert.deepEqual(attachList({ type: 'clue', id: 'usb' }), [{ type: 'clue', id: 'usb' }]);
+  assert.deepEqual(attachListEvidence([
+    { type: 'clue', id: 'usblog' },
+    { type: 'turn', id: 't1', facts: ['a_lunch_a', 'a_receipt_a'] },
+    { type: 'clue', id: 'usblog' }
+  ]), ['clue:usblog', 'cite:a_lunch_a', 'cite:a_receipt_a']);
+
+  // c_usb_reason 은 USB 접속 기록과 빈 USB 두 장이 모두 필요하다(all). 예전에는 메시지 두 번이 필요했다
+  const game = { cast: allCasts[0], victim: FIXED_VICTIM, state: initialState('A') };
+  const usblog = { type: 'clue', id: 'usblog', title: 'USB 접속 기록', detail: '접속 기록 내용' };
+  const usb = { type: 'clue', id: 'usb', title: '빈 USB', detail: 'USB 내용' };
+  const run = async attach => {
+    let judgeUser = '';
+    const model = async (task, req) => {
+      if (task === 'judge') judgeUser = req.user;
+      return {
+        value: task === 'judge'
+          ? JUDGED('case', { target: 'c_usb_reason', g2: 'yes', g3: true, s1: 2, basis: '접속 기록과 USB', s2: 2 })
+          : task === 'draft' ? { reply: '사실 그 USB는 오전에 비웠어요.', emotion: '당황' } : { pass: true, reason: '', disclosed: ['c_usb_reason'] },
+        metric: {}
+      };
+    };
+    const r = await runQuestion({ model, game, roleId: 'C', question: '이 두 개를 보면 USB가 왜 비었는지 설명이 되죠?', attach, history: [] });
+    return { r, judgeUser };
+  };
+  const both = await run([usblog, usb]);
+  assert.equal(both.r.status, 'answered');
+  assert.equal(both.r.count, 1, '증거 2개를 내밀어도 질문은 1개');
+  assert.ok(both.r.state.unlocked.includes('c_usb_reason'));
+  assert.deepEqual(both.r.state.evidence.sort(), ['clue:usb', 'clue:usblog']);
+  assert.ok(both.judgeUser.includes('USB 접속 기록') && both.judgeUser.includes('빈 USB'), '판정 모델이 두 카드를 모두 본다');
+
+  // 하나만 내밀면 필요 근거(G4)가 모자라 풀리지 않는다
+  const one = await run(usblog);
+  assert.ok(!one.r.state.unlocked.includes('c_usb_reason'));
+  assert.equal(one.r.scored[0].g4, false);
 });
 
 test('질문 처리: 근접(해금선 미만, S1≥1)은 해금 없이 표정만 바뀐다', async () => {

@@ -86,11 +86,14 @@ export type Evidence = {
   foundAt: number;
 };
 
+/** 한 번에 함께 내밀 수 있는 증거 수 (서버 lib/game/game.mjs MAX_ATTACH_PER_MESSAGE 와 같아야 한다) */
+export const MAX_EVIDENCE = 3;
+
 export type Message = {
   id: string; // 서버 turn id
   suspectId: string;
   question: string;
-  clueId: string | null; // 내민 증거 (Evidence.id)
+  clueIds: string[]; // 함께 내민 증거 (Evidence.id, 최대 MAX_EVIDENCE 개)
   answer: string;
   emotion: Emotion;
   createdAt: number;

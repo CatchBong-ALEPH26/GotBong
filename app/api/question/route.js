@@ -5,7 +5,7 @@ import { characters } from "../../../lib/game/data/characters.mjs";
 import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow } from "../../../lib/game/data/ransomware.mjs";
 import { clues, clueIds } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
-import { roleOf, templateVars, chargeFor, lowFlags, updateLows } from "../../../lib/game/game.mjs";
+import { roleOf, templateVars, chargeFor, lowFlags, updateLows, MAX_ATTACH_PER_MESSAGE } from "../../../lib/game/game.mjs";
 import { modelFromEnv, LlmError } from "../../../lib/ai/llm.mjs";
 import { runQuestion } from "../../../lib/ai/pipeline.mjs";
 import { say, hints, pickThought, rejectThought } from "../../../lib/game/data/thoughts.mjs";
@@ -107,6 +107,35 @@ async function resolveAttach(db, game, npc, attach) {
   throw new GameHttpError(400, "첨부 종류가 올바르지 않습니다.");
 }
 
+/**
+ * 요청의 첨부를 목록으로 확인한다 (모양만. 실제 단서·증언 확인은 resolveAttach).
+ * 하나(객체) 또는 여러 개(배열, 1~MAX_ATTACH_PER_MESSAGE 개). 같은 증거를 두 번 넣으면 400.
+ */
+function readAttachInput(raw) {
+  if (raw == null) return [];
+  const list = Array.isArray(raw) ? raw : [raw];
+  const shapeOk = (a) =>
+    a != null &&
+    typeof a === "object" &&
+    !Array.isArray(a) &&
+    typeof a.type === "string" &&
+    typeof a.id === "string";
+  if (list.length === 0 || !list.every(shapeOk)) {
+    throw new GameHttpError(400, "첨부 형식이 올바르지 않습니다.");
+  }
+  if (list.length > MAX_ATTACH_PER_MESSAGE) {
+    throw new GameHttpError(
+      400,
+      `증거는 한 번에 ${MAX_ATTACH_PER_MESSAGE}개까지 내밀 수 있습니다.`
+    );
+  }
+  const keys = list.map((a) => `${a.type}:${a.id}`);
+  if (new Set(keys).size !== keys.length) {
+    throw new GameHttpError(400, "같은 증거를 두 번 내밀 수 없습니다.");
+  }
+  return list.map((a) => ({ type: a.type, id: a.id }));
+}
+
 export async function POST(request) {
   try {
     const db = openD1(env.DB);
@@ -145,18 +174,12 @@ export async function POST(request) {
 
     // 3. 중복 요청 판별용 지문 생성
     // 첨부 모양을 먼저 확인해야, 잘못된 첨부가 예전 응답의 재생으로 새지 않는다.
-    if (
-      input.attach != null &&
-      (typeof input.attach !== "object" ||
-        Array.isArray(input.attach) ||
-        typeof input.attach.type !== "string" ||
-        typeof input.attach.id !== "string")
-    ) {
-      throw new GameHttpError(400, "첨부 형식이 올바르지 않습니다.");
-    }
+    // 첨부는 하나(객체) 또는 함께 내민 여러 개(배열, 최대 MAX_ATTACH_PER_MESSAGE 개, 같은 증거 중복 불가)
+    const attachInput = readAttachInput(input.attach);
 
-    const attachKey = input.attach
-      ? `${input.attach.type}:${input.attach.id}`
+    // 첨부 하나면 예전과 같은 지문이 나온다 (배포 전후 같은 요청의 재생이 깨지지 않게)
+    const attachKey = attachInput.length
+      ? attachInput.map((a) => `${a.type}:${a.id}`).join("|")
       : null;
 
     const fingerprint = JSON.stringify([
@@ -197,12 +220,17 @@ export async function POST(request) {
 
     // 5. NPC 역할, 첨부 증거, 이전 대화 확인
     const roleId = roleOf(game.cast, npc);
-    const attach = await resolveAttach(
-      db,
-      game,
-      npc,
-      input.attach
-    );
+    const attachList = [];
+    for (const a of attachInput) {
+      attachList.push(await resolveAttach(db, game, npc, a));
+    }
+    // 판정·저장에는 예전 모양을 유지한다: 없으면 null, 하나면 객체, 여러 개면 배열
+    const attach =
+      attachList.length === 0
+        ? null
+        : attachList.length === 1
+          ? attachList[0]
+          : attachList;
     const history = await db.turnsOf(game.id, npc);
 
     // 6. 질문 처리 (해금 판정 → 메인 모델 1회 → 답변 검증)
@@ -271,16 +299,17 @@ export async function POST(request) {
       ? (() => { const card = clues.find(c=>c.id==='message'); return {id:card.id,title:fill(card.title,vars),detail:fill(card.detail,vars)}; })()
       : null;
 
-    // 8. 클라이언트에 공개할 첨부 정보
+    // 8. 클라이언트에 공개할 첨부 정보 (증언의 사실 태그·카드 내용은 빼고)
+    const publicOne = (a) =>
+      a.type === "turn"
+        ? { type: "turn", id: a.id, npc: a.npc, reply: a.reply }
+        : { type: a.type, id: a.id, title: a.title }; // clue 또는 record (record 의 who 는 빼고)
     const publicAttach =
-      attach?.type === "turn"
-        ? {
-            type: "turn",
-            id: attach.id,
-            npc: attach.npc,
-            reply: attach.reply,
-          }
-        : attach && { type: attach.type, id: attach.id, title: attach.title };
+      attachList.length === 0
+        ? null
+        : attachList.length === 1
+          ? publicOne(attachList[0])
+          : attachList.map(publicOne);
 
     // 9. NPC 대화 데이터 생성
     const turn = {

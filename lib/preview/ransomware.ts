@@ -141,7 +141,8 @@ function session(st: State): Session {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type QuestionBody = { npc: string; question: string; attach?: { type: "clue" | "turn" | "record"; id: string } };
+type AttachBody = { type: "clue" | "turn" | "record"; id: string };
+type QuestionBody = { npc: string; question: string; attach?: AttachBody | AttachBody[] };
 type SubmitBody = { npc: string; motive: string };
 
 /** 가짜 서버. useGame 의 api() 가 미리보기일 때 실제 요청 대신 부른다. */
@@ -166,6 +167,7 @@ export async function previewApi(path: string, body?: unknown): Promise<unknown>
 
   if (path === "/api/question") {
     const b = body as QuestionBody;
+    const attachList = Array.isArray(b.attach) ? b.attach : b.attach ? [b.attach] : [];
     await wait(900);
     const role = roleOf(st, b.npc);
     const name = nameOf(st, b.npc);
@@ -173,7 +175,7 @@ export async function previewApi(path: string, body?: unknown): Promise<unknown>
     let emotion = "기본";
     let material: Material | undefined;
     let gained: ReturnType<typeof clue> | undefined;
-    if (role === "자랑" && b.attach?.type === "clue" && b.attach.id === "mentoring") {
+    if (role === "자랑" && attachList.some((a) => a.type === "clue" && a.id === "mentoring")) {
       reply = "…사실 고치라는 말도 조금 들었어요. 그리고 이거, 어젯밤에 받은 메시지예요.";
       emotion = "당황";
       if (!st.found.includes("message")) {
@@ -187,22 +189,26 @@ export async function previewApi(path: string, body?: unknown): Promise<unknown>
         material = { ...hit.material, text: fill(st, hit.material.text) };
       }
     }
-    const attached = b.attach?.type === "clue" ? CLUES.find((c) => c.id === b.attach!.id) : undefined;
-    const quoted = b.attach?.type === "turn" ? st.turns.find((t) => t.id === b.attach!.id) : undefined;
-    const row = b.attach?.type === "record" ? accessLog(st).rows.find((r) => `accesslog:${r.no}` === b.attach!.id) : undefined;
+    type Shown = { type: "clue" | "record"; id: string; title: string } | { type: "turn"; id: string; npc: string; reply: string };
+    const shown = attachList.flatMap((a): Shown[] => {
+      if (a.type === "clue") {
+        const c = CLUES.find((x) => x.id === a.id);
+        return c ? [{ type: "clue", id: c.id, title: c.title }] : [];
+      }
+      if (a.type === "record") {
+        const row = accessLog(st).rows.find((x) => `accesslog:${x.no}` === a.id);
+        return row ? [{ type: "record", id: a.id, title: `출입기록 ${row.time} ${row.kind} · ${row.name}` }] : [];
+      }
+      const t = st.turns.find((x) => x.id === a.id);
+      return t ? [{ type: "turn", id: t.id, npc: t.npc, reply: t.reply }] : [];
+    });
     const turn: ServerTurn = {
       id: uid(),
       npc: b.npc,
       question: b.question,
       reply,
       emotion,
-      attach: attached
-        ? { type: "clue", id: attached.id, title: attached.title }
-        : quoted
-          ? { type: "turn", id: quoted.id, npc: quoted.npc, reply: quoted.reply }
-          : row
-            ? { type: "record", id: `accesslog:${row.no}`, title: `출입기록 ${row.time} ${row.kind} · ${row.name}` }
-            : null,
+      attach: shown.length === 0 ? null : shown.length === 1 ? shown[0] : shown,
       material,
       gained,
     };

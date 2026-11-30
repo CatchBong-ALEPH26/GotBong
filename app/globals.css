@@ -247,6 +247,7 @@ img { image-rendering: pixelated; }
 .bag-detail div { min-width: 0; }
 .bag-detail b { color: var(--yellow); }
 .bag-empty { color: var(--line-dim); }
+.bag-count { margin: 0; font-size: 13px; color: var(--line-dim); }
 .bag-actions { display: flex; justify-content: flex-end; gap: 14px; }
 
 /* ---------- 종이 (수첩, 기록, 보고서) ---------- */
