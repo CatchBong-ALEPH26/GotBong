@@ -106,32 +106,28 @@ test('호칭: 윤찬은 씨, 나머지는 님', () => {
   assert.match(addressTable(game, 'won'), /봉경 → "봉경님"/);
 });
 
-// 모델 판정 한 질문 (기본: 해당 사실을 만점으로 겨눔)
-const Q = (target, extra = {}) => ({ target, kind: 'case', g2: 'na', g3: true, s1: 2, basis: '근거', s2: 2, s3: 0, s4: 0, ...extra });
-
-test('상태 기계: 해금은 단조, 거짓말은 철회, 앞 단계는 메시지 전 기록 기준(연쇄 없음), 건너뛴 단계는 함께 해결', () => {
+test('상태 기계: 해금은 단조, 거짓말은 철회, 앞 단계는 메시지 전 기록 기준, 건너뛴 단계는 함께 해결', () => {
   let s = initialState('A').D;
   assert.deepEqual([...s.unlocked].sort(), availableFacts('D', 'A').filter(f => f.start).map(f => f.id).sort());
   // 앞 단계(d_stage3_a)가 안 풀렸으면 근거를 다 갖춰도 동기(d_motive_a) 불가
-  const blocked = applyJudgement('D', s, [Q('d_motive_a')], { evidence: ['clue:mentoring', 'clue:message'], attached: true });
+  const blocked = applyJudgement('D', s, 'd_motive_a', { evidence: ['clue:mentoring', 'clue:message'] });
   assert.deepEqual(blocked.newly, []);
-  assert.equal(blocked.scored[0].g1, false);
-  // 한 메시지 안에서 앞 질문이 뒤 질문의 앞 단계를 만들어 주지 않는다
-  const chain = applyJudgement('D', s, [Q('d_stage1_a', { g2: 'yes' }), Q('d_motive_a', { g2: 'yes' })], { evidence: ['cite:a_lunch_a'], attached: true });
-  assert.deepEqual(chain.newly, ['d_stage1_a']);
-  s = chain.state;
+  assert.equal(blocked.conditions.status, 'blocked');
+  const first = applyJudgement('D', s, 'd_stage1_a', { evidence: ['cite:a_lunch_a'] });
+  assert.deepEqual(first.newly, ['d_stage1_a']);
+  s = first.state;
   assert.ok(s.evidence.includes('cite:a_lunch_a'), '첨부 증거는 기록에 누적');
   // 이전 메시지에서 보여 준 단서도 필요 근거로 인정된다 (지난 첨부 기록)
-  s = applyJudgement('D', s, [Q('none', { s1: 0 })], { evidence: ['clue:shortcut'], attached: true }).state;
-  s = applyJudgement('D', s, [Q('none', { s1: 0 })], { evidence: ['clue:usblog'], attached: true }).state;
+  s = applyJudgement('D', s, 'none', { evidence: ['clue:shortcut'] }).state;
+  s = applyJudgement('D', s, 'none', { evidence: ['clue:usblog'] }).state;
   // 3단계를 바로 깨면 건너뛴 2단계도 함께 해결 (시나리오 7.1)
-  const r2 = applyJudgement('D', s, [Q('d_stage3_a', { g2: 'yes' })], { evidence: ['cite:c_witness_a'], attached: true });
+  const r2 = applyJudgement('D', s, 'd_stage3_a', { evidence: ['cite:c_witness_a'] });
   assert.deepEqual(r2.newly, ['d_stage3_a', 'd_stage2_a']);
   const view = factView('D', r2.state, r2.newly);
   assert.ok(view.revoked.some(f => f.id === 'd_alibi_a'));
   assert.ok(view.fresh.some(f => f.id === 'd_stage3_a'));
   // 이미 풀린 사실은 다시 풀지 않는다
-  assert.deepEqual(applyJudgement('D', r2.state, [Q('d_stage3_a')], {}).newly, []);
+  assert.deepEqual(applyJudgement('D', r2.state, 'd_stage3_a', {}).newly, []);
 });
 
 test('알리바이 갈래: 질문을 거듭해도 갈래가 유지되고 다른 갈래 사실은 상태·프롬프트에 섞이지 않는다', () => {
@@ -140,7 +136,7 @@ test('알리바이 갈래: 질문을 거듭해도 갈래가 유지되고 다른 
     let st = initialState(branch);
     for (const r of roleIds) {
       // 판정을 여러 번 적용해도 갈래를 잃지 않는다 (예전에는 첫 질문 뒤 A 로 바뀌었다)
-      for (let i = 0; i < 3; i++) st = { ...st, [r]: applyJudgement(r, st[r], [Q('none', { s1: 0 })]).state };
+      for (let i = 0; i < 3; i++) st = { ...st, [r]: applyJudgement(r, st[r], 'none').state };
       assert.equal(st[r].branch, branch, r + ' 갈래 유지');
       const v = factView(r, st[r]);
       const ids = [...v.active, ...v.revoked, ...v.hidden].map(f => f.id);
@@ -335,7 +331,7 @@ test('질문 처리: 영문이 섞인 잡담 답은 검증을 건너뛰지 않�
 function JUDGED(kind, extra = {}) {
   return {
     task: 'judge', status: 'single',
-    assessment: { reason: 'r', kind, repeat: false, target: 'none', relevantFacts: [], g2: 'na', g3: false, s1: 0, basis: '없음', s2: 0, s3: 0, s4: 0, ...extra }
+    assessment: { reason: 'r', kind, repeat: false, target: 'none', relevantFacts: [], ...extra }
   };
 }
 
@@ -344,102 +340,38 @@ test('B 갈래 2단계: 뒷모습 목격 + 식당(증언 또는 영수증) + 자
   const base = ['cite:c_witness_b', 'cite:b_studylog', 'cite:b_witness'];
   const withLog = { ...D0, unlocked: [...D0.unlocked, 'd_savelog_b'] };
   for (const lunch of ['cite:a_lunch_b', 'cite:a_receipt_b']) {
-    assert.deepEqual(applyJudgement('D', { ...withLog, evidence: [...base, lunch] }, [Q('d_stage2_b')]).newly, ['d_stage2_b', 'd_stage1_b'], lunch);
+    assert.deepEqual(applyJudgement('D', { ...withLog, evidence: [...base, lunch] }, 'd_stage2_b').newly, ['d_stage2_b', 'd_stage1_b'], lunch);
   }
-  assert.deepEqual(applyJudgement('D', { ...withLog, evidence: base }, [Q('d_stage2_b')]).newly, [], '식당 알리바이 근거 없이 불가');
-  assert.deepEqual(applyJudgement('D', { ...D0, evidence: [...base, 'cite:a_receipt_b'] }, [Q('d_stage2_b')]).newly, [], '저장 기록을 보기 전에는 불가');
+  assert.deepEqual(applyJudgement('D', { ...withLog, evidence: base }, 'd_stage2_b').newly, [], '식당 알리바이 근거 없이 불가');
+  assert.deepEqual(applyJudgement('D', { ...D0, evidence: [...base, 'cite:a_receipt_b'] }, 'd_stage2_b').newly, [], '저장 기록을 보기 전에는 불가');
 });
 
-test('해금 판정: 점수 조합 예시 표(4.4)와 같은 결과 (일반·중요는 합계만, 핵심은 S1·S2 만점 + 합계 4)', () => {
-  // 일반 c_usb_reason, 중요 b_witness, 핵심 d_motive_a(앞 단계까지 풀린 상태). 필요 근거는 갖춘 것으로 둔다
-  const st = (roleId, extra = []) => ({ ...initialState('A')[roleId], unlocked: [...initialState('A')[roleId].unlocked, ...extra], evidence: ['clue:usblog', 'clue:usb', 'clue:mentoring', 'clue:message'] });
-  const run = (roleId, target, [s1, s2, s3, s4], extra) =>
-    applyJudgement(roleId, st(roleId, extra), [Q(target, { s1, s2, s3, s4 })]).scored[0].outcome;
-  const core = ['d_stage1_a', 'd_stage2_a', 'd_stage3_a'];
-  const table = [
-    [[2, 2, 0, 0], 'unlock', 'unlock', 'unlock'],
-    [[2, 1, 1, 0], 'unlock', 'unlock', 'near'],
-    [[2, 0, 0, 0], 'near', 'near', 'near'],
-    [[2, 2, 0, -1], 'unlock', 'near', 'near'],
-    [[1, 1, 1, 0], 'unlock', 'near', 'near']
-  ];
-  for (const [scores, normal, important, coreOut] of table) {
-    assert.equal(run('C', 'c_usb_reason', scores), normal, '일반 ' + scores);
-    assert.equal(run('B', 'b_witness', scores), important, '중요 ' + scores);
-    assert.equal(run('D', 'd_motive_a', scores, core), coreOut, '핵심 ' + scores);
+test('해금 조건: 질문에 해당하는 잠긴 증언의 필수 증거와 선행 증언만 확인한다', () => {
+  const game = initialState('A');
+  const c = game.C;
+  const both = { evidence: ['clue:usblog', 'clue:usb'] };
+  const missing = applyJudgement('C', c, 'c_usb_reason', { evidence: ['clue:usb'] });
+  assert.equal(missing.conditions.needsMet, false);
+  assert.deepEqual(missing.newly, []);
+  assert.deepEqual(lowFlags({ kind: 'case', conditions: missing.conditions }), { G1: false, G4: true, G3: false });
+  const opened = applyJudgement('C', missing.state, 'c_usb_reason', { evidence: ['clue:usblog'] });
+  assert.deepEqual(opened.newly, ['c_usb_reason'], '같은 NPC에게 지난번에 내민 근거도 센다');
+  for (const target of ['none', 'c_usb_reason', 'c_usb_morning', 'c_witness_b', 'zzz']) {
+    assert.equal(applyJudgement('C', opened.state, target).conditions, null, target);
   }
+  assert.deepEqual(applyJudgement('C', c, 'none', both).newly, [], '첨부만으로는 열리지 않는다');
+  assert.deepEqual(applyJudgement('C', c, 'c_witness_a', { evidence: ['clue:usb'] }).newly, ['c_witness_a']);
+  assert.deepEqual(applyJudgement('C', c, 'c_witness_a', { evidence: ['log:C'] }).newly, ['c_witness_a']);
+  assert.deepEqual(applyJudgement('C', c, 'c_witness_a', { evidence: ['log:D'] }).newly, []);
+
+  assert.deepEqual(applyJudgement('B', game.B, 'b_witness').newly, []);
+  assert.deepEqual(applyJudgement('B', game.B, 'b_witness', { disclosed: ['b_studylog'] }).newly, ['b_witness']);
+  const a = applyJudgement('A', game.A, 'a_correction', { evidence: ['clue:mentoring'] });
+  assert.deepEqual(a.newly, ['a_correction', 'a_message']);
+  assert.deepEqual(applyJudgement('A', game.A, 'a_correction').newly, []);
 });
 
-test('해금 판정: 절대 기준(G1 앞 단계, G2 첨부 연결, G3 구체성)이 하나라도 실패하면 해금 불가, 형식 확인', () => {
-  const C = { ...initialState('A').C, evidence: [] };
-  const withBoth = { evidence: ['clue:usblog', 'clue:usb'], attached: true };
-  assert.deepEqual(applyJudgement('C', C, [Q('c_usb_reason', { g2: 'yes' })], withBoth).newly, ['c_usb_reason']);
-  // G2: 첨부가 있는데 질문이 첨부와 따로 놀면 불가 ("na"로 적어도 첨부가 있으면 실패)
-  assert.deepEqual(applyJudgement('C', C, [Q('c_usb_reason', { g2: 'no' })], withBoth).newly, []);
-  assert.deepEqual(applyJudgement('C', C, [Q('c_usb_reason', { g2: 'na' })], withBoth).newly, []);
-  // G3: 포괄적인 질문
-  assert.deepEqual(applyJudgement('C', C, [Q('c_usb_reason', { g3: false, g2: 'yes' })], withBoth).newly, []);
-  // 형식 확인: 처음부터 아는 사실·이미 풀린 사실·다른 갈래 사실·없는 사실은 고를 수 없다
-  const opened = { ...C, unlocked: [...C.unlocked, 'c_usb_reason'], evidence: ['clue:usblog', 'clue:usb'] };
-  for (const target of ['c_usb_reason', 'c_usb_morning', 'c_witness_b', 'zzz']) {
-    const r = applyJudgement('C', opened, [Q(target)]).scored[0];
-    assert.equal(r.target, null, target);
-    assert.equal(r.outcome, 'none');
-  }
-  // S1=0 은 "무관"이라 겨냥 사실이 없는 것으로 본다 (다른 점수로 해금선을 넘지 못함)
-  const unrelated = applyJudgement('C', { ...C, evidence: ['clue:usblog', 'clue:usb'] }, [Q('c_usb_reason', { s1: 0, s3: 1 })]).scored[0];
-  assert.equal(unrelated.target, null);
-  assert.equal(unrelated.outcome, 'none');
-});
-
-test('G4 필수 근거: 필요 근거를 이 NPC에게 내밀지 않았으면 점수와 관계없이 해금 불가, 필요 근거 없는 사실은 해당 없음', () => {
-  const C = initialState('A').C;
-  // 만점 질문이라도 USB 접속 기록·빈 USB(필요 근거)를 보여 준 적 없으면 G4 실패 → 해금도 근접도 아님
-  const guess = applyJudgement('C', C, [Q('c_usb_reason', { s3: 1 }), Q('c_witness_a', { s3: 1 })]);
-  assert.deepEqual(guess.scored.map(x => x.g4), [false, false]);
-  assert.deepEqual(guess.newly, []);
-  assert.deepEqual(guess.scored.map(x => x.outcome), ['none', 'none']);
-  assert.equal(guess.near, false, '증거 없이 찍은 질문에는 당황 표정도 주지 않는다');
-  // 힌트: G4 실패는 G1(순서)이 아니라 G4(증거)로 센다
-  const flags = lowFlags(guess.scored);
-  assert.equal(flags.G4, true);
-  assert.equal(flags.G1, false);
-  // 이번 첨부로 보여 주면 통과 (all 조합: 두 근거 모두)
-  const shown = applyJudgement('C', C, [Q('c_usb_reason', { g2: 'yes' })], { evidence: ['clue:usblog', 'clue:usb'], attached: true });
-  assert.equal(shown.scored[0].g4, true);
-  assert.deepEqual(shown.newly, ['c_usb_reason']);
-  // 지난번에 이 NPC에게 보여 준 첨부도 인정 (이번엔 말로만 물어도 됨)
-  assert.deepEqual(applyJudgement('C', { ...C, evidence: ['clue:usblog', 'clue:usb'] }, [Q('c_usb_reason')]).newly, ['c_usb_reason']);
-  // 다른 NPC에게 보여 준 것은 인정하지 않는다 (증거는 NPC별 기록)
-  const D = initialState('A').D;
-  assert.equal(applyJudgement('D', D, [Q('d_stage1_a', { s3: 1 })]).scored[0].g4, false);
-  // any 조합: c_witness_a 는 USB 접속 기록 또는 빈 USB 하나면 된다
-  assert.equal(applyJudgement('C', { ...C, evidence: ['clue:usb'] }, [Q('c_witness_a')]).scored[0].g4, true);
-  // 필요 근거가 없는 사실은 G4 해당 없음
-  const B = initialState('A').B;
-  assert.equal(applyJudgement('B', B, [Q('b_witness')]).scored[0].g4, null);
-  assert.deepEqual(applyJudgement('B', B, [Q('b_witness')]).newly, ['b_witness']);
-});
-
-test('근거성 형식 확인: 필요 근거가 없으면 S2 최대 1, 첨부·기록이 없거나 인용이 "없음"이면 0', () => {
-  const C = initialState('A').C;
-  // 필요 근거를 보여 준 적 없음 → S2 2 → 1 (해금은 G4가 막는다)
-  const noEvidence = applyJudgement('C', C, [Q('c_usb_reason'), Q('c_witness_a')]);
-  assert.deepEqual(noEvidence.scored.map(x => x.s2), [1, 1]);
-  assert.deepEqual(noEvidence.newly, []);
-  // 핵심 사실은 필요 근거 없이는 만점이 될 수 없다
-  const D0 = initialState('A').D;
-  const D = { ...D0, unlocked: [...D0.unlocked, 'd_stage1_a', 'd_stage2_a', 'd_stage3_a'], evidence: [] };
-  assert.deepEqual(applyJudgement('D', D, [Q('d_motive_a', { s3: 1 })]).newly, []);
-  assert.deepEqual(applyJudgement('D', D, [Q('d_motive_a', { g2: 'yes' })], { evidence: ['clue:mentoring', 'clue:message'], attached: true }).newly, ['d_motive_a']);
-  // 첨부도 기록도 없음, 또는 근거 인용 "없음"
-  const B = initialState('A').B;
-  assert.equal(applyJudgement('B', B, [Q('b_witness')], { grounded: false }).scored[0].s2, 0);
-  assert.equal(applyJudgement('B', B, [Q('b_witness', { basis: '없음' })]).scored[0].s2, 0);
-  assert.equal(applyJudgement('B', B, [Q('b_witness')]).scored[0].s2, 2, '필요 근거가 없는 사실은 깎지 않는다');
-});
-
-test('시나리오 데이터: 잠긴 사실마다 중요도·핵심 요소·근거 안내, 필요 근거·앞 단계는 실제 ID, 예전 조건 문법 없음', async () => {
+test('시나리오 데이터: 잠긴 사실마다 질문 의도 안내, 필요 근거·앞 단계는 실제 ID, 예전 조건 문법 없음', async () => {
   const { clueIds } = await import('../lib/game/data/case.mjs');
   const { needAtoms } = await import('../lib/game/game.mjs');
   const allFacts = roleIds.flatMap(r => roles[r].facts.map(f => f.id));
@@ -448,8 +380,6 @@ test('시나리오 데이터: 잠긴 사실마다 중요도·핵심 요소·근�
     for (const f of roles[r].facts) {
       assert.equal(f.unlock, undefined, f.id + ' 예전 조건 문법 제거');
       if (f.start) continue;
-      assert.ok(['normal', 'important', 'core'].includes(f.tier), f.id);
-      assert.ok(Array.isArray(f.elements) && f.elements.length >= 2, f.id);
       assert.ok(typeof f.basis === 'string' && f.basis.length > 10, f.id);
       assert.ok(f.keywords?.length, f.id + ' 테스트 모드 키워드');
       for (const id of f.after) assert.ok(roles[r].facts.some(x => x.id === id), f.id + ' 앞 단계 ' + id);
@@ -461,13 +391,6 @@ test('시나리오 데이터: 잠긴 사실마다 중요도·핵심 요소·근�
       }
     }
   }
-  const tiers = Object.fromEntries(roleIds.flatMap(r => roles[r].facts.filter(x => !x.start).map(f => [f.id, f.tier])));
-  assert.deepEqual(tiers, {
-    a_correction: 'important', a_message: 'important', b_witness: 'important',
-    c_witness_a: 'important', c_witness_b: 'important', c_usb_reason: 'normal',
-    d_savelog_b: 'normal', d_stage1_a: 'important', d_stage1_b: 'important', d_stage2_a: 'important', d_stage2_b: 'important',
-    d_stage3_a: 'core', d_stage3_b: 'core', d_motive_a: 'core', d_motive_b: 'core'
-  });
   // 갈래 태그가 붙은 사실은 A/B 만, 갈래마다 같은 모순 ID 가 한 번씩
   for (const r of roleIds) for (const f of roles[r].facts) if (f.branch) assert.ok(ALIBIS.includes(f.branch), f.id);
 });
@@ -485,10 +408,10 @@ test('질문 처리: 판정을 먼저 기다리고 메인 모델은 한 번만, 
       }
       return { value: task === 'draft' ? { reply: '대답', emotion: '기본' } : { pass: true, reason: '', disclosed: ['b_witness'] }, metric: {} };
     };
-    const r = await runQuestion({ model, game, roleId: 'B', question: 'q', attach, history: [], remaining });
+    const r = await runQuestion({ model, game, roleId: 'B', question: 'q', attach, history: [{ question: '자습실 기록 보여 줘.', reply: '여기 있어.', facts: ['b_studylog'] }], remaining });
     return { r, order };
   };
-  const one = await run(JUDGED('case', { target: 'b_witness', g2: 'yes', g3: true, s1: 2, basis: '자습실 이용 기록', s2: 2 }), 20, { type: 'clue', id: 'usblog', title: 'USB 접속 기록' });
+  const one = await run(JUDGED('case', { target: 'b_witness' }), 20, { type: 'clue', id: 'usblog', title: 'USB 접속 기록' });
   assert.equal(one.r.debug.calls.length, 3);
   assert.deepEqual(one.order, ['judge', 'draft', 'verify']);
   assert.ok(one.r.state.unlocked.includes('b_witness'));
@@ -592,7 +515,7 @@ test('증거 함께 내밀기: 한 메시지에 여러 증거를 내밀면 근�
       if (task === 'judge') judgeUser = req.user;
       return {
         value: task === 'judge'
-          ? JUDGED('case', { target: 'c_usb_reason', g2: 'yes', g3: true, s1: 2, basis: '접속 기록과 USB', s2: 2 })
+          ? JUDGED('case', { target: 'c_usb_reason' })
           : task === 'draft' ? { reply: '사실 그 USB는 오전에 비웠어요.', emotion: '당황' } : { pass: true, reason: '', disclosed: ['c_usb_reason'] },
         metric: {}
       };
@@ -607,23 +530,20 @@ test('증거 함께 내밀기: 한 메시지에 여러 증거를 내밀면 근�
   assert.deepEqual(both.r.state.evidence.sort(), ['clue:usb', 'clue:usblog']);
   assert.ok(both.judgeUser.includes('USB 접속 기록') && both.judgeUser.includes('빈 USB'), '판정 모델이 두 카드를 모두 본다');
 
-  // 하나만 내밀면 필요 근거(G4)가 모자라 풀리지 않는다
+  // 하나만 내밀면 필요 근거가 모자라 풀리지 않는다
   const one = await run(usblog);
   assert.ok(!one.r.state.unlocked.includes('c_usb_reason'));
-  assert.equal(one.r.scored[0].g4, false);
+  assert.equal(one.r.debug.conditions.needsMet, false);
 });
 
-test('질문 처리: 근접(해금선 미만, S1≥1)은 해금 없이 표정만 바뀐다', async () => {
+test('질문 처리: 신청표를 내밀고 정말 칭찬만 받았는지 물으면 멘토링 증언과 메시지가 열린다', async () => {
   const game = { cast: allCasts[0], victim: '곽도현', state: initialState() };
-  const model = async task => ({
-    value: task === 'judge' ? JUDGED('case', { target: 'b_witness', g3: true, s1: 1, s2: 1 })
-      : task === 'draft' ? { reply: '자습실에만 있었어요.', emotion: '기본' } : { pass: true, reason: '', disclosed: [] },
-    metric: {}
-  });
-  // 필요 근거가 없는 중요 사실에 S1 1 (해금선 4 미만)
-  const r = await runQuestion({ model, game, roleId: 'B', question: '외출했을 때 뭐 봤어요?', attach: null, history: [] });
-  assert.equal(r.emotion, '당황');
-  assert.ok(!r.state.unlocked.includes('b_witness'));
+  const attach = { type: 'clue', id: 'mentoring', title: '멘토링 신청표', detail: '전날 3시: ' + game.cast.A };
+  const ask = question => runQuestion({ model: fixture, game, roleId: 'A', question, attach, history: [] });
+  assert.deepEqual((await ask('오늘 점심 먹었어?')).debug.unlocked, []);
+  const answer = await ask('정말 칭찬만 받았어?');
+  assert.deepEqual(answer.debug.unlocked, ['a_correction', 'a_message']);
+  assert.ok(answer.disclosed.includes('a_correction') && answer.disclosed.includes('a_message'));
 });
 
 test('역할 성향: 네 역할 모두 상황별 태도가 있고, 답변 프롬프트에만 들어가며(판정·검증 제외), 지금 상황 칸을 코드가 고른다', async () => {
@@ -689,24 +609,22 @@ test('프롬프트 누설: 범인이 숨긴 행동·동기는 다른 NPC 답변 
   }
 });
 
-test('구조화 출력: NPC 단위로 고정된 공통 스키마, 목록 밖 ID·범위 밖 점수·근거 인용 누락은 거부', async () => {
+test('구조화 출력: NPC 단위로 고정된 공통 스키마, 목록 밖 증언 ID는 거부', async () => {
   const { checkSchema } = await import('../lib/ai/llm.mjs');
   const { fastSchema } = await import('../lib/ai/prompts.mjs');
   const schema = fastSchema('B');
   assert.equal(fastSchema('B'), schema, '같은 NPC면 같은 스키마 (질문마다 바뀌지 않음)');
   const wrap = assessment => ({ result: { task: 'judge', status: 'single', assessment } });
-  const ok = JUDGED('case', { target: 'b_witness', s1: 2 }).assessment;
+  const ok = JUDGED('case', { target: 'b_witness' }).assessment;
   assert.ok(checkSchema(wrap(ok), schema));
   assert.ok(checkSchema({ result: { task: 'judge', status: 'multiple' } }, schema));
   assert.ok(!checkSchema({ result: { task: 'judge', status: 'single' } }, schema));
   assert.ok(!checkSchema(wrap({ ...ok, relevantFacts: ['c_lunch'] }), schema));
   assert.ok(checkSchema(wrap({ ...ok, target: 'b_study' }), schema), '전체 ID 고정 (고를 수 있는지는 코드가 확인)');
   assert.ok(!checkSchema(wrap({ ...ok, target: 'd_stage1_a' }), schema), '다른 NPC의 사실 ID');
-  assert.ok(!checkSchema(wrap({ ...ok, s1: 3 }), schema));
-  assert.ok(!checkSchema(wrap({ ...ok, s4: 1 }), schema));
-  assert.ok(!checkSchema(wrap({ ...ok, s2: '2' }), schema));
-  const { basis, ...noBasis } = ok;
-  assert.ok(basis !== undefined && !checkSchema(wrap(noBasis), schema), '근거 인용(basis) 필수');
+  assert.deepEqual(Object.keys(schema.properties.result.anyOf[0].properties.assessment.properties), [
+    'reason', 'kind', 'repeat', 'target', 'relevantFacts'
+  ]);
   assert.ok(checkSchema({ result: { task: 'verify', reason: '통과', pass: true, disclosed: ['b_submit'] } }, schema), '검증 갈래');
 });
 
@@ -714,7 +632,7 @@ test('캐시 친화 배치: 판정·검증의 앞부분과 스키마가 같고 �
   const requests = [];
   const model = async (task, req) => {
     requests.push({ task, ...req });
-    const value = task === 'judge' ? JUDGED('case', { target: 'b_source', g2: 'yes', g3: true, s1: 2, basis: '기록', s2: 2 })
+    const value = task === 'judge' ? JUDGED('case', { target: 'b_source' })
       : task === 'draft' ? { reply: '소스 파일을 열어 봤어요.', emotion: '기본' } : { result: { task: 'verify', reason: '통과', pass: true, disclosed: [] } };
     return { value, metric: {} };
   };
@@ -808,38 +726,22 @@ test('속마음 힌트: 단서 이름·사실 내용·증거 위치·인물·정
   }
 });
 
-test('반복 실패 힌트: 같은 기준이 게임 단위로 연속 3번 낮으면 한 번, 좋은 점수면 초기화, 동시면 하나만', async () => {
+test('반복 실패 힌트: 같은 조건 3회, 힌트는 한 번에 하나, 예전 점수 카운터는 무시', async () => {
   const { lowFlags, updateLows } = await import('../lib/game/game.mjs');
-  const vague = { kind: 'case', g1: null, g2: null, g3: false, s1: 0, s2: 0, s4: 0 };
-  const good = { kind: 'case', g1: true, g2: null, g3: true, s1: 2, s2: 2, s4: 0 };
-  const chat = { kind: 'chat', g1: null, g2: null, g3: false, s1: 0, s2: 0, s4: 0 };
-  assert.deepEqual(lowFlags([chat]), {}, '잡담은 세지 않는다');
-  assert.deepEqual(lowFlags([vague]), { G3: true, S2: true, S4: false }, 'G3를 통과하지 못하면 S1은 세지 않는다');
-  assert.equal(lowFlags([{ ...vague, g3: true }]).S1, true, '겨냥 사실 없이 G3 통과, S1=0 이면 낮음');
-  // 메시지 안의 질문 중 하나라도 낮으면 그 메시지는 낮음 (한 메시지는 1회)
-  assert.equal(lowFlags([good, vague]).S2, true);
+  const unknown = { kind: 'case', conditions: null, hasRelevantFacts: false };
+  const blocked = { kind: 'case', conditions: { status: 'blocked', needsMet: false }, hasRelevantFacts: false };
+  assert.deepEqual(lowFlags({ ...unknown, kind: 'chat' }), {});
+  assert.deepEqual(lowFlags(unknown), { G1: false, G4: false, G3: true });
+  assert.deepEqual(lowFlags({ ...unknown, hasRelevantFacts: true }), { G1: false, G4: false, G3: false });
 
-  let lows = {};
-  let hint;
-  ({ lows, hint } = updateLows(lows, lowFlags([vague])));
-  ({ lows, hint } = updateLows(lows, lowFlags([vague])));
-  assert.equal(hint, null);
-  ({ lows, hint } = updateLows(lows, lowFlags([vague])));
-  assert.equal(hint, 'G3', '동시에 차면 절대 기준이 먼저, 하나만');
-  assert.equal(lows.G3, 0, '보여 준 기준은 0으로');
-  assert.equal(lows.S2, 3, '나머지는 그대로');
-  ({ lows, hint } = updateLows(lows, lowFlags([vague])));
-  assert.equal(hint, 'S2');
-  // 좋은 점수를 받으면 그 기준은 초기화
-  ({ lows } = updateLows({ S2: 2, S4: 2 }, lowFlags([good])));
-  assert.equal(lows.S2, 0);
-  assert.equal(lows.S4, 0);
-  // 유도형은 점수가 가장 낮은 기준이라 S1·S2 보다 먼저
-  ({ hint } = updateLows({ S1: 2, S2: 2, S4: 2 }, { S1: true, S2: true, S4: true }));
-  assert.equal(hint, 'S4');
-  // 해당 없는 기준(첨부 없을 때 G2)은 그대로
-  ({ lows } = updateLows({ G2: 2 }, lowFlags([good])));
-  assert.equal(lows.G2, 2);
+  let { lows, hint } = updateLows({ G1: 2, G4: 2, S2: 3 }, lowFlags(blocked));
+  assert.equal(hint, 'G1');
+  assert.deepEqual(lows, { G1: 0, G4: 3, G3: 0 });
+  ({ lows, hint } = updateLows(lows, lowFlags(blocked)));
+  assert.equal(hint, 'G4');
+  assert.equal(lows.G4, 0);
+  ({ lows } = updateLows(lows, lowFlags({ ...unknown, hasRelevantFacts: true })));
+  assert.deepEqual(lows, { G1: 0, G4: 0, G3: 0 });
 });
 
 test('캐릭터 시트: 기본 성격은 인물에게, 시나리오 성격은 배정된 역할에 붙는다', async () => {

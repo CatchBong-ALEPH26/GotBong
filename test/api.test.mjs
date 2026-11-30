@@ -806,7 +806,7 @@ test('질문 차감: 차감 없는 응답이 연속 3번이면 다음 응답은 
   for (let i = 0; i < 3; i++) assert.equal((await ask('kim', '/모호 again ' + i)).data.used, 0);
 });
 
-test('속마음 안내: 되묻기·반려·오류는 고정 속마음 문장, 같은 기준 연속 3번 낮으면 힌트 한 번', async t => {
+test('속마음 안내: 되묻기·반려·오류는 고정 속마음 문장, 같은 조건을 연속 3번 충족하지 못하면 힌트 한 번', async t => {
   const { thoughts, hints } = await import('../lib/game/data/thoughts.mjs');
   const { request, ask, fixCast } = start(t);
   await request('session');
@@ -824,8 +824,7 @@ test('속마음 안내: 되묻기·반려·오류는 고정 속마음 문장, �
   assert.equal(vague[1].thought, undefined);
   assert.ok(hints.G3.includes(vague[2].thought), '세 번째에 구체성 힌트: ' + vague[2].thought);
   const next = await ask('hwangyc', '또 뭐 하셨어요?');
-  // 구체성(G3)을 통과하지 못한 질문은 S1을 세지 않으므로, 함께 차 있던 근거성(S2) 힌트가 다음에 나온다
-  assert.ok(hints.S2.includes(next.data.thought), '다음 기준 하나만: ' + next.data.thought);
+  assert.equal(next.data.thought, undefined, '구체성 힌트를 보여 준 뒤에는 다시 세기 시작한다');
 
   // AI 연결 실패: 기술 원인 대신 속마음
   env.OPENAI_API_KEY = 'test-only';
