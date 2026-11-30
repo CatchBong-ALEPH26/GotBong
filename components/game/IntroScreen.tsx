@@ -6,7 +6,7 @@ import { CHARS_PER_SEC, ShotArt, storyScenes, type Shot } from "./StoryShots";
 
 /**
  * 시작 영상: 사건 안내 설명(시나리오 1절)을 장면 그림과 함께 한 문단씩 보여 준다. 플레이어는 건너뛸 수 없다
- * (개발팀만 Ctrl+Shift+S로 건너뜀, 아래 참고).
+ * (개발팀만 영문 skip을 순서대로 쳐서 건너뜀, 아래 참고).
  * 장면 그림은 StoryShots에 있고, 수첩의 사건 개요 액자도 같은 그림을 쓴다.
  * 문장은 서버의 사건 소개(intro)를 문단(줄) 단위로 그대로 쓰고, 문단 순서에 맞는 장면을 붙인다.
  * 시간은 화면이 보일 때만 흐른다 (다른 탭에 가 있으면 멈춤). 끝나면 규칙 카드와 "수사 시작" 버튼이 나온다.
@@ -57,19 +57,22 @@ export function IntroScreen({ view, onStart }: { view: GameView; onStart: () => 
   const shown = Math.floor((at / 1000) * CHARS_PER_SEC);
   const caption = scene.text.slice(0, shown);
 
-  // 개발팀 전용: Ctrl+Shift+S(맥은 ⌘+Shift+S도)를 누르면 영상을 끝까지 건너뛰어 규칙 카드로 간다.
-  // 화면에 안내하지 않는다(플레이어용 건너뛰기는 없음). 규칙 카드에서는 "수사 시작"에 포커스가 있어 Enter로 바로 시작.
+  // 개발팀 전용: 영상 중에 s → k → i → p 를 3초 안에 순서대로 치면 영상을 끝까지 건너뛰어 규칙 카드로 간다.
+  // 조합키(Ctrl+Shift+S 등)는 윈도우 캡처 도구 같은 다른 프로그램이 먼저 가져갈 수 있어 쓰지 않는다.
+  // 키 위치(code)로 보므로 한글 입력 상태(ㄴㅏㅑㅔ)에서도 된다. 화면에 안내하지 않는다(플레이어용 건너뛰기는 없음).
+  // 규칙 카드에서는 "수사 시작"에 포커스가 있어 Enter로 바로 시작.
   useEffect(() => {
     if (done) return;
+    const seq = ["KeyS", "KeyK", "KeyI", "KeyP"];
+    let pos = 0;
+    let at = 0;
     const onKey = (e: KeyboardEvent) => {
-      // 키 위치(code)와 글자(key) 둘 다 본다: 키보드 배열·한글 입력기에 따라 한쪽만 맞을 수 있다.
-      const isS = e.code === "KeyS" || e.key.toLowerCase() === "s" || e.key === "ㄴ";
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && isS && !e.repeat) {
-        e.preventDefault();
-        setElapsed(total);
-      }
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.timeStamp - at > 3000) pos = 0;
+      at = e.timeStamp;
+      pos = e.code === seq[pos] ? pos + 1 : e.code === seq[0] ? 1 : 0;
+      if (pos === seq.length) setElapsed(total);
     };
-    // 캡처 단계에서 먼저 받아, 다른 요소가 키 입력을 막아도 건너뛸 수 있게 한다.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [done, total]);
