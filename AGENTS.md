@@ -13,7 +13,7 @@
 | `app/api/{session,question,submit,reset,investigate}/route.js` | Workers API 5개 |
 | `worker/index.js` | Worker 진입점: 접속 IP 허용 목록 확인 + vinext 처리(`fetch`) + 매일 휴면 방 만료 표시·빈 게임 정리(`scheduled`) |
 | `lib/server/` | `db-d1.mjs`(D1 접근), `game-http.mjs`(오류·쿠키·입력 검증·공개 턴·방 확인), `rooms.mjs`(방 수 제한이 걸린 새 방), `access.mjs`(IP 허용 목록) |
-| `lib/game/` | 배정·상태 기계·해금 점수 합산·차감·힌트 집계(`game.mjs`), 조사 치환(`josa.mjs`), 시나리오·캐릭터·피해자·속마음 문장(`data/`, `data/thoughts.mjs`; 말투는 캐릭터 시트의 말버릇 앙케이트, 태도는 시나리오 역할 성향 `temper`, 플레이어는 용의자들의 친한 친구), 현장 클릭 위치 → 단서 표(`data/spots.mjs`, 서버·화면 공용 유일한 표) |
+| `lib/game/` | 배정·상태 기계·해금 점수 합산·차감·힌트 집계(`game.mjs`), 조사 치환(`josa.mjs`), 시나리오·캐릭터·피해자·속마음 문장(`data/`, `data/thoughts.mjs`; 말투는 캐릭터 시트의 기본 리듬·말끝·조건부 표현, 태도는 시나리오 역할 성향 `temper`, 플레이어는 용의자들의 친한 친구), 현장 클릭 위치 → 단서 표(`data/spots.mjs`, 서버·화면 공용 유일한 표) |
 | `lib/ai/` | 모델 선택 Fixture/OpenAI/Gemini(`llm.mjs`), 질문 파이프라인(`pipeline.mjs`: 해금 판정 → 메인 모델 1회 → 답변 검증), 프롬프트(`prompts.mjs`: 캐시 친화 배치), 실제 호출 예산 장부(`budget.mjs`, 스크립트 전용) |
 | `migrations/` | D1 스키마 (`0001`~`0006` 운영 적용 완료. `0003` 질문 집계, `0004` 방 관리, `0005` 접속 IP별 방 수는 2026-11-25, `0006` 찾은 단서 기록은 2026-11-26 적용). `0007`(랜섬웨어 v3.6 증언 자료·대화 단서 열)은 **운영 미적용: v3.6 배포 전에 승인받아 먼저 적용해야 한다**(없으면 질문 저장 실패) |
 | `test/` | `game.test.mjs`(게임 규칙·해금 판정·힌트 금지어), `api.test.mjs`(Workers API 계약·차감·방 관리·IP, `node:sqlite` D1 대역) |

@@ -14,7 +14,7 @@ import {
 } from '../lib/game/game.mjs';
 import { runQuestion } from '../lib/ai/pipeline.mjs';
 import { fixture } from '../lib/ai/llm.mjs';
-import { characterIds, characters, SITUATIONS, AUDIENCES } from '../lib/game/data/characters.mjs';
+import { characterIds, characters } from '../lib/game/data/characters.mjs';
 import { roles, roleIds } from '../lib/game/data/case.mjs';
 import { ALIBIS, FIXED_VICTIM, availableFacts, getMaterial, scoreGrade, accessLog, accessLogView } from '../lib/game/data/ransomware.mjs';
 import { victims } from '../lib/game/data/victims.mjs';
@@ -283,11 +283,11 @@ test('질문 처리: 빈 답이나 너무 긴 답은 서버 오류가 아니라 
   }
 });
 
-test('질문 처리: 말버릇 앙케이트의 설명 글("본론만 이야기함" 등)을 대사로 옮기면 한 번 다시 만들고, 고쳐지면 그 답을 쓴다', async () => {
+test('질문 처리: 캐릭터 말투 시트의 항목명을 대사로 옮기면 한 번 다시 만들고, 고쳐지면 그 답을 쓴다', async () => {
   const { runQuestion } = await import('../lib/ai/pipeline.mjs');
   const { initialState } = await import('../lib/game/game.mjs');
   const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh' }, victim: '곽도현', state: initialState() };
-  const drafts = ['본론만 이야기함. 식당에 있었어요.', '식당에 있었어요.'];
+  const drafts = ['기본 리듬: 식당에 있었어요.', '식당에 있었어요.'];
   const prompts = [];
   const model = async (task, req) => {
     if (task === 'draft') prompts.push(req.user);
@@ -300,7 +300,7 @@ test('질문 처리: 말버릇 앙케이트의 설명 글("본론만 이야기�
   };
   const r = await runQuestion({ model, game, roleId: 'C', question: '점심시간에 어디 계셨어요?', attach: null, history: [] });
   assert.equal(prompts.length, 2, '한 번 다시 만든다');
-  assert.match(prompts[1], /본론만 이야기함/, '반려 이유를 알려 준다');
+  assert.match(prompts[1], /말투 시트의 항목명이나 조건/, '반려 이유를 알려 준다');
   assert.equal(r.reply, '식당에 있었어요.');
   assert.equal(r.pass, true);
 });
@@ -587,43 +587,25 @@ test('역할 성향: 네 역할 모두 상황별 태도가 있고, 답변 프롬
   assert.ok(user.includes('[지금 태도] ' + t.pressed), '답변 가변 부분에 지금 태도 한 줄');
 });
 
-test('친구 전제: 플레이어는 친한 친구, 말투는 "친한 친구에게" 칸, 플레이어는 호칭 없이', async () => {
+test('친구 전제: 한 가지 관계로 말투를 쓰고 플레이어는 호칭 없이 대한다', async () => {
   const { DRAFT_RULES } = await import('../lib/ai/prompts.mjs');
   assert.match(DRAFT_RULES, /플레이어는 너의 친한 친구/);
-  assert.match(DRAFT_RULES, /"친한 친구에게" 칸을 따른다/);
-  assert.ok(!/아직 친하지 않다|외부 조사자|플레이어는 "처음 보는 사람"/.test(DRAFT_RULES), '예전 전제 문장 없음');
-  assert.match(DRAFT_RULES, /호칭 없이/);
+  assert.match(DRAFT_RULES, /플레이어는 별도 호칭 없이/);
+  assert.doesNotMatch(DRAFT_RULES, /앙케이트|존댓말|친한 친구에게|아는 사이에게|처음 보는 사람에게/);
 });
 
-test('캐릭터 말버릇 칸: 여러 표현은 " / "로만 나눈다 (쉼표는 대사 속 기호라 한 마디로 읽힌다)', async () => {
-  const { characters } = await import('../lib/game/data/characters.mjs');
-  const values = o => typeof o === 'string' ? [o] : Object.values(o ?? {}).flatMap(values);
-  for (const c of Object.values(characters)) {
-    for (const v of ['openers', 'fillers', 'endings', 'examples', 'length'].flatMap(k => values(c.speech[k]))) {
-      // '흠,,,' 처럼 말 속에 든 쉼표 묶음은 허용
-      assert.ok(!/,/.test(v.replace(/,{2,}/g, '')), `${c.name} 칸에 쉼표 구분: ${v}`);
-      assert.ok(v.trim().length > 0, `${c.name} 빈 칸은 넣지 않는다`);
-    }
-  }
-});
-
-test('말투 번짐 방지: 공통 규칙에 어느 인물의 말버릇 앙케이트 표현(첫마디·추임새·말끝·예문)도 없다', async () => {
-  // 공통 규칙은 네 명 모두에게 가므로, 한 사람의 실제 표현을 예시로 쓰면 다른 사람도 따라 쓴다
-  // (예: 건희의 "거에요" 가 공통 규칙 예시에 있어서 윤찬이 "~던 거에요" 라고 답함).
-  // 말투 이름("시어요체", "본론만 이야기함" 등)은 칸을 읽는 지시어라 공통 규칙에 풀이가 있어도 된다.
+test('말투 번짐 방지: 공통 규칙에 개인별 말끝과 조건부 표현, 대사 예문을 싣지 않는다', async () => {
   const { DRAFT_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
-  const { characters } = await import('../lib/game/data/characters.mjs');
   const rules = DRAFT_RULES + JUDGE_RULES + VERIFY_RULES;
-  const values = o => typeof o === 'string' ? [o] : Object.values(o ?? {}).flatMap(values);
-  const directive = p => /체$|체와|본론만|짧게|길게|섞음|대답할/.test(p);
-  for (const c of Object.values(characters)) {
-    const phrases = ['openers', 'fillers', 'endings', 'examples']
-      .flatMap(k => values(c.speech[k]))
-      .flatMap(v => v.split(/\s*[,/]\s*|\.\.+|[()]/))
-      .map(p => p.replace(/^~/, '').trim())
-      // 한두 글자 흔한 말(네, 어, 그, 왜)은 빼고, 3글자 이상이거나 초성만 있는 표현(ㅎㅇ 등)만 본다
-      .filter(p => p && !directive(p) && (p.length >= 3 || /^[ㄱ-ㅎ]+$/.test(p)));
-    for (const p of new Set(phrases)) assert.ok(!rules.includes(p), `공통 규칙에 ${c.name}의 말버릇: ${JSON.stringify(p)}`);
+  for (const { name, speech } of Object.values(characters)) {
+    const phrases = [
+      ...speech.endings,
+      ...speech.expressions.map(({ text }) => text),
+      ...speech.examples.map(({ reply }) => reply),
+    ].filter(phrase => phrase.length >= 3);
+    for (const phrase of phrases) {
+      assert.ok(!rules.includes(phrase), `공통 규칙에 ${name}의 말버릇: ${phrase}`);
+    }
   }
 });
 
@@ -802,25 +784,29 @@ test('반복 실패 힌트: 같은 기준이 게임 단위로 연속 3번 낮으
   assert.equal(lows.G2, 2);
 });
 
-test('캐릭터 시트: 말버릇 앙케이트만 남고(성격 없음, 태도는 역할 성향), 앙케이트 필수 칸(평상시)이 있고, 프롬프트에 원문 그대로 실린다', () => {
-  // 성격은 2026-11-30 지웠다: 역할이 판마다 바뀌므로 태도는 시나리오 역할 성향(temper)만 정한다 (백업: docs/game/character-personality-backup.md)
-  const allowed = ['id', 'name', 'summary', 'address', 'speech'];
+test('캐릭터 시트: 기본 리듬·말끝·조건부 표현·예문이 대상의 프롬프트에 들어간다', () => {
   for (const id of characterIds) {
     const c = characters[id];
-    assert.deepEqual(Object.keys(c).sort(), [...allowed].sort(), id);
-    for (const part of ['register', 'endings']) {
-      for (const a of AUDIENCES) assert.ok(c.speech[part][a]?.['평상시'], `${id} ${part} ${a} 평상시`);
-    }
-    for (const a of AUDIENCES) {
-      for (const v of Object.values(c.speech.register[a])) assert.ok(['반말', '존댓말', '섞음'].includes(v), `${id} ${a} ${v}`);
-    }
-    assert.ok(c.speech.examples['평상시'], id + ' 예문 평상시');
-    for (const part of ['openers', 'fillers', 'length', 'examples']) {
-      for (const k of Object.keys(c.speech[part])) assert.ok(!SITUATIONS.includes(k) || typeof c.speech[part][k] === 'string', `${id} ${part} ${k}`);
-    }
+    assert.deepEqual(Object.keys(c).sort(), ['address', 'id', 'name', 'speech', 'summary']);
+    const { cadence, endings, expressions, examples } = c.speech;
+    assert.deepEqual(Object.keys(c.speech).sort(), ['cadence', 'endings', 'examples', 'expressions']);
     const block = characterBlock(id);
-    for (const v of Object.values(c.speech.examples)) assert.ok(block.includes(v), id + ' 예문 원문');
-    assert.ok(!/잡담용 정보|금지 주제|취조받을 때|성격:/.test(block), id + ' 예전 시트 항목·성격 없음');
+    assert.ok(block.includes('[캐릭터 말투]'));
+    assert.ok(cadence.trim());
+    assert.ok(endings.length && endings.every(ending => ending.trim()));
+    assert.ok(expressions.length);
+    assert.ok(examples.length);
+    assert.ok(block.includes(cadence), id + ' 기본 리듬');
+    assert.ok(block.includes(endings.join(' / ')), id + ' 말끝');
+    for (const { text, when } of expressions) {
+      assert.ok(text.trim() && when.trim());
+      assert.ok(block.includes(`"${text}" (쓸 때: ${when})`), id + ' 조건부 표현');
+    }
+    for (const { question, reply } of examples) {
+      assert.ok(question.trim() && reply.trim());
+      assert.ok(block.includes(`"${question}" → "${reply}"`), id + ' 예문');
+    }
+    assert.doesNotMatch(block, /앙케이트|친한 친구에게|아는 사이에게|처음 보는 사람에게|성격:/);
   }
 });
 
