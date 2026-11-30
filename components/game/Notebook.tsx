@@ -101,7 +101,7 @@ function CluePages({ view, onPresent }: { view: GameView; onPresent: (id: string
       </div>
     </div>
   );
-  const shownTo = (id: string) => [...new Set(view.messages.filter((m) => m.clueId === id).map((m) => m.suspectId))];
+  const shownTo = (id: string) => [...new Set(view.messages.filter((m) => m.clueIds.includes(id)).map((m) => m.suspectId))];
   return (
     <>
       <section className="page">
@@ -216,7 +216,7 @@ function LogPages({ view, logSuspect, setLogSuspect, onPin }: { view: GameView; 
                 <li key={m.id}>
                   <p className="q">
                     Q. {m.question || <i>(말없이 증거를 내밀었다)</i>}
-                    {m.clueId && <span className="stamp-mini">증거: {evName(m.clueId)}</span>}
+                    {m.clueIds.length > 0 && <span className="stamp-mini">증거: {m.clueIds.map(evName).filter(Boolean).join(", ")}</span>}
                   </p>
                   <div className="a">
                     <span>A.</span>

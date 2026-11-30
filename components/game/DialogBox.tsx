@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { GameView, Message } from "@/lib/view/types";
+import { MAX_EVIDENCE, type GameView, type Message } from "@/lib/view/types";
 import { questionsLeft } from "@/lib/view/rules";
 import { Portrait } from "@/components/pixel/Portrait";
 import { PixelIcon } from "@/components/pixel/PixelIcon";
 import { PinnableText } from "./PinnableText";
 
-export type Draft = { question: string; clueId: string | null };
-export const emptyDraft: Draft = { question: "", clueId: null };
+/** clueIds: 함께 내밀 증거 (최대 MAX_EVIDENCE 개) */
+export type Draft = { question: string; clueIds: string[] };
+export const emptyDraft: Draft = { question: "", clueIds: [] };
 
 export type Dialog =
   | { kind: "narrate"; key: string; title: string; text: string; image?: { src: string; alt: string; item?: boolean }; figure?: { src: string; alt: string }; found?: "new" | "again"; hint?: boolean }
@@ -114,8 +115,8 @@ export function DialogBox(props: {
   // 질문 입력 (자유 입력 + 추천 질문, 증거만 내밀 수도 있다)
   const left = questionsLeft(view);
   const blocked = view.me.submitted || left <= 0;
-  const clue = view.evidence.find((c) => c.id === draft.clueId);
-  const canSend = !blocked && (!!draft.question.trim() || !!clue);
+  const clues = draft.clueIds.map((id) => view.evidence.find((c) => c.id === id)).filter((c) => !!c);
+  const canSend = !blocked && (!!draft.question.trim() || clues.length > 0);
   const send = () => canSend && onAsk();
   const tips = view.scenario.suggestions.filter((t) => !log.some((m) => m.question === t));
 
@@ -140,13 +141,15 @@ export function DialogBox(props: {
             ))}
           </div>
         )}
-        {clue && (
+        {clues.length > 0 && (
           <div className="attach">
-            <span className="px-chip chip-item">
-              <PixelIcon name="clip" size={12} /> {clue.name}
-              <button aria-label="증거 빼기" onClick={() => setDraft({ ...draft, clueId: null })}>×</button>
-            </span>
-            <span className="hint">질문을 비워 두면 증거만 내민다</span>
+            {clues.map((c) => (
+              <span key={c.id} className="px-chip chip-item">
+                <PixelIcon name="clip" size={12} /> {c.name}
+                <button aria-label={`${c.name} 빼기`} onClick={() => setDraft({ ...draft, clueIds: draft.clueIds.filter((id) => id !== c.id) })}>×</button>
+              </span>
+            ))}
+            <span className="hint">{clues.length < MAX_EVIDENCE ? `증거는 ${MAX_EVIDENCE}개까지 함께 내밀 수 있다. ` : ""}질문을 비워 두면 증거만 내민다</span>
           </div>
         )}
         <div className="edit-row">
@@ -172,7 +175,7 @@ export function DialogBox(props: {
             <span className="count">{draft.question.length}/{view.config.questionMaxLength}</span>
           </div>
           <button className="px-btn ask-btn on" onClick={send} disabled={!canSend}>
-            {clue && !draft.question.trim() ? "내밀기" : "묻기"}
+            {clues.length > 0 && !draft.question.trim() ? "내밀기" : "묻기"}
           </button>
         </div>
       </div>

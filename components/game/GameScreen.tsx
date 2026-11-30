@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameView, Hotspot, Message } from "@/lib/view/types";
+import { MAX_EVIDENCE, type GameView, type Hotspot, type Message } from "@/lib/view/types";
 import { ApiError, type GameActions } from "@/lib/api/useGame";
 import { Stage, type Hit } from "./Stage";
 import { Hud } from "./Hud";
@@ -163,15 +163,20 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
     setOverlay({ kind: "notebook" });
   }
 
-  /** 증거를 고르면 질문에 붙인다. 대상이 없으면 사람을 고르게 한다. 그 사람 본인의 지난 말도 내밀 수 있다. */
-  function present(id: string) {
+  /** 고른 증거(최대 MAX_EVIDENCE 개)를 질문에 붙인다. 대상이 없으면 사람을 고르게 한다. 그 사람 본인의 지난 말도 내밀 수 있다. */
+  function present(ids: string[]) {
     if (busy) return;
-    setDraft((d) => ({ ...d, clueId: id }));
+    setDraft((d) => ({ ...d, clueIds: ids.slice(0, MAX_EVIDENCE) }));
     setOverlay(null);
     setCloseupId(null);
     setCardId(null);
     if (target) setDialog({ kind: "edit" });
     else prompt("누구에게 이 증거를 내밀까? 장면에서 사람을 눌러 줘.");
+  }
+
+  /** 수첩에서 증거 하나를 내밀면 이미 고른 증거에 더한다. 이미 MAX_EVIDENCE 개면 가장 먼저 고른 것을 뺀다. */
+  function presentOne(id: string) {
+    present([...draft.clueIds.filter((x) => x !== id), id].slice(-MAX_EVIDENCE));
   }
 
   async function ask() {
@@ -180,7 +185,7 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
     play("send");
     setDialog({ kind: "thinking", since: Date.now() });
     try {
-      const r = await actions.ask({ suspectId: target, question: q.question.trim(), clueId: q.clueId });
+      const r = await actions.ask({ suspectId: target, question: q.question.trim(), clueIds: q.clueIds });
       if (r.type === "notice") {
         play("notice");
         setDialog({ kind: "notice", key: `notice-${Date.now()}`, text: r.text, used: r.used });
@@ -357,7 +362,7 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
         </div>
       </div>
 
-      {overlay?.kind === "bag" && <EvidenceBag view={view} selectedId={draft.clueId} onUse={present} onClose={() => setOverlay(null)} />}
+      {overlay?.kind === "bag" && <EvidenceBag view={view} selectedIds={draft.clueIds} onUse={present} onClose={() => setOverlay(null)} />}
       {overlay?.kind === "notebook" && (
         <Notebook
           view={view}
@@ -369,7 +374,7 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
           logSuspect={logSuspect}
           setLogSuspect={setLogSuspect}
           onPin={pin}
-          onPresent={present}
+          onPresent={presentOne}
           onClose={() => setOverlay(null)}
         />
       )}

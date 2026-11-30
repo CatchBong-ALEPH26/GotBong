@@ -633,6 +633,53 @@ test('질문 차감: 센 질문 수만큼 차감, 4개 이상·남은 횟수 초
   assert.equal((await ask('kim', '하나 더요')).code, 409, '남은 질문이 없으면 물을 수 없다');
 });
 
+test('증거 함께 내밀기: 최대 3개를 한 질문에, 질문 수만큼만 차감, 근거가 모두 쌓임, 잘못된 묶음은 차감 없이 400', async t => {
+  const { request, ask, fixCast, unlocked } = start(t);
+  await request('session');
+  fixCast();
+  for (const spot of ['pc-devices', 'desk-usb', 'pc-chrome']) await request('investigate', { spot });
+  const a0 = await ask('kim', '1시쯤 어디 계셨어요?');
+  assert.equal(a0.data.remaining, 19);
+
+  // 잘못된 묶음: 4개 이상, 같은 증거 두 번, 빈 배열, 찾지 않은 단서·없는 증언이 섞임 → 모두 400, 차감 없음
+  const usblog = { type: 'clue', id: 'usblog' }, usb = { type: 'clue', id: 'usb' }, shortcut = { type: 'clue', id: 'shortcut' };
+  const said = { type: 'turn', id: a0.data.turn.id };
+  assert.equal((await ask('won', '이거 봐요', [usblog, usb, shortcut, said])).code, 400);
+  assert.equal((await ask('won', '이거 봐요', [usblog, usblog])).code, 400);
+  assert.equal((await ask('won', '이거 봐요', [])).code, 400);
+  assert.equal((await ask('won', '이거 봐요', [usblog, { type: 'clue', id: 'mentoring' }])).code, 400, '찾지 않은 단서');
+  assert.equal((await ask('won', '이거 봐요', [usblog, { type: 'turn', id: 'nope' }])).code, 400);
+  assert.equal((await ask('won', '이거 봐요', [usblog, 'x'])).code, 400);
+  assert.equal((await request('session')).data.remaining, 19);
+
+  // 증거 3개(단서 2장 + 다른 사람 증언) + 질문 1개 → 1회 차감
+  const three = await ask('won', '이 기록 보면 USB 찾으러 갔던 거죠?', [usblog, usb, said]);
+  assert.equal(three.data.status, 'accepted');
+  assert.equal(three.data.used, 1);
+  assert.equal(three.data.remaining, 18);
+  assert.ok(unlocked('C').includes('c_witness_a'));
+  assert.deepEqual(three.data.turn.attach.map(a => a.type + ':' + a.id), ['clue:usblog', 'clue:usb', 'turn:' + a0.data.turn.id]);
+  assert.ok(three.data.turn.attach.every(a => a.facts === undefined && a.detail === undefined), '사실 태그·카드 내용 비노출');
+  // 두 장을 한 번에 보여 줬으니 다음엔 말로만 물어도 둘 다 필요한 사실(c_usb_reason)이 풀린다
+  await ask('won', 'USB는 왜 비어 있었어요?');
+  assert.ok(unlocked('C').includes('c_usb_reason'));
+  // 새로고침해도 여러 증거가 기록에 남는다
+  const turns = (await request('session')).data.turns;
+  assert.equal(turns.find(x => x.id === three.data.turn.id).attach.length, 3);
+
+  // 질문 2개 + 증거 2개 → 2회 차감 (차감은 질문 수 기준)
+  const two = await ask('hwanggh', '이 기록 설명해 주세요? 1시쯤 어디 계셨어요?', [usblog, shortcut]);
+  assert.equal(two.data.used, 2);
+  // 하나만 내밀면 예전처럼 객체로 온다
+  const single = await ask('hwanggh', '이건요?', usb);
+  assert.equal(single.data.turn.attach.id, 'usb');
+
+  // 같은 요청 ID에 증거 순서·구성이 다르면 409 (지문에 증거 목록 포함)
+  const body = { npc: 'won', question: '이거 둘 다 보세요', attach: [usblog, usb], requestId: 'multi-0001' };
+  assert.equal((await request('question', body)).code, 200);
+  assert.equal((await request('question', { ...body, attach: [usb, usblog] })).code, 409);
+});
+
 test('질문 차감: 차감 없는 응답이 연속 3번이면 다음 응답은 1회 차감', async t => {
   const { request, ask, fixCast } = start(t);
   await request('session');
