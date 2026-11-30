@@ -5,7 +5,7 @@ import { characters } from "../../../lib/game/data/characters.mjs";
 import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow, availableFacts } from "../../../lib/game/data/ransomware.mjs";
 import { clues, clueIds } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
-import { roleOf, templateVars, chargeFor, lowFlags, updateLows, MAX_ATTACH_PER_MESSAGE } from "../../../lib/game/game.mjs";
+import { roleOf, templateVars, chargeFor, updateLows, MAX_ATTACH_PER_MESSAGE } from "../../../lib/game/game.mjs";
 import { modelFromEnv, LlmError } from "../../../lib/ai/llm.mjs";
 import { runQuestion } from "../../../lib/ai/pipeline.mjs";
 import { say, hints, pickThought, rejectThought } from "../../../lib/game/data/thoughts.mjs";
@@ -258,7 +258,7 @@ export async function POST(request) {
     // 반복 실패 힌트: 답한 메시지만 센다 (게임 단위, 기준별 연속 3번 낮으면 한 번)
     let thought;
     if (answered) {
-      const { lows, hint } = updateLows(game.tally.lows, lowFlags(answer.scored));
+      const { lows, hint } = updateLows(game.tally.lows, answer.hintFlags);
       tally.lows = lows;
       if (hint) thought = pickThought(hints[hint], game.revision);
     }
