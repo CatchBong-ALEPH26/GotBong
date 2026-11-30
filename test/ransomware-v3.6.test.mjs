@@ -54,8 +54,8 @@ test('branch A/B never shares branch-exclusive alibis or witness knowledge',()=>
     assert.ok(facts.every(f=>!f.branch||f.branch===branch));
     assert.ok(facts.every(f=>f.branch!==notBranch));
   }
-  assert.match(availableFacts('C','A').find(f=>f.id==='c_witness_a').say,/\{D\}/);
-  assert.doesNotMatch(availableFacts('C','B').find(f=>f.id==='c_witness_b').say,/목격한 사람이 \{D\}/);
+  assert.match(availableFacts('C','A').find(f=>f.id==='c_witness_a').say,/\{D(?:\|[^}]+)?\}/);
+  assert.doesNotMatch(availableFacts('C','B').find(f=>f.id==='c_witness_b').say,/\{D(?:\|[^}]+)?\}/);
 });
 
 test('branch-specific M01, M02, M03, M04 plus O01 and O02 (six scoring units)',()=>{
@@ -79,8 +79,8 @@ test('motive requires its own two clue cards',()=>{
 test('witness face is branch A only and branch B relies on exclusion',()=>{
   const a=roles.C.facts.find(f=>f.id==='c_witness_a');
   const b=roles.C.facts.find(f=>f.id==='c_witness_b');
-  assert.match(a.say,/\{D\}/);
-  assert.doesNotMatch(b.say,/\{D\}/);
+  assert.match(a.say,/\{D(?:\|[^}]+)?\}/);
+  assert.doesNotMatch(b.say,/\{D(?:\|[^}]+)?\}/);
   assert.ok(JSON.stringify(roles.D.facts.find(f=>f.id==='d_stage2_b').needs).includes('cite:b_studylog'));
 });
 

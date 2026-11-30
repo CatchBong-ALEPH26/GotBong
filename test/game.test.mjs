@@ -84,6 +84,9 @@ test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, �
     assert.ok(!publicCase(game).clues.some(c => c.detail), '찾기 전 단서 내용 없음');
     const truth = truthText(game);
     assert.ok(!placeholder.test(truth) && truth.includes(vars.D), '진상 치환');
+    assert.ok(truth.includes(josa(vars.A, '은/는') + ' 오후 3시 멘토링'));
+    assert.ok(truth.includes('멍하니 있던 ' + josa(vars.D, '을/를') + ' 봤고'));
+    assert.ok(vars.branchTruth.startsWith(josa(vars.D, '은/는') + ' '));
     assert.equal(truth.includes('포폴을 고친다'), cast._alibi === 'B', '진상은 이 게임의 갈래만 설명');
     assert.ok(!placeholder.test(motiveText(game)));
     assert.deepEqual(revealCast(game).filter(c => c.culprit).map(c => c.npc), [cast.D]);
@@ -99,6 +102,7 @@ test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, �
       };
       await runQuestion({ model: capture, game, roleId: r, question: '어디 있었어?', history: [] });
       const text = prompt;
+      if (r === 'C') assert.ok(text.includes('1시부터 ' + josa(vars.A, '과/와') + ' 식당에서 밥을 먹었다.'));
       for (const say of otherSays) assert.ok(!text.includes(say), `${cast._alibi} 갈래 ${r} 프롬프트에 다른 갈래 사실: ${say.slice(0, 30)}`);
     }
   }
@@ -213,7 +217,7 @@ async function play(cast) {
     has(await ask('D', '저장 기록 사이에 자리 비웠던 거 맞죠?', cite(b2)), 'd_stage1_b', 'M01-B');
     const c1 = await ask('C', '이 기록 보면 USB 찾으러 갔던 거죠?', clue('usblog'));
     has(c1, 'c_witness_b');
-    assert.ok(!c1.reply.includes(vars.D + '와 마주쳤'), 'B 갈래 목격자는 얼굴을 모른다');
+    assert.ok(!c1.reply.includes(josa(vars.D, '과/와') + ' 마주쳤'), 'B 갈래 목격자는 얼굴을 모른다');
     // 뒷모습 목격 + 나머지 세 명의 알리바이가 모두 있어야 2단계가 깨진다
     const d2 = await ask('D', '이 사람이 본 뒷모습은요?', cite(c1));
     assert.ok(!d2.facts.includes('d_stage2_b'), '알리바이 없이 뒷모습만으로는 깨지지 않는다');
