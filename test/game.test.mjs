@@ -270,7 +270,7 @@ test('조사: 숫자·영문·끝 괄호', async () => {
   assert.equal(josa('Kim', '이/가'), 'Kim이(가)');
 });
 
-test('질문 처리: 빈 답이나 너무 긴 답은 서버 오류가 아니라 반려 (질문 차감 없음)', async () => {
+test('질문 처리: 빈 답이나 너무 긴 답은 NPC의 안전한 대사로 대체한다', async () => {
   const { runQuestion } = await import('../lib/ai/pipeline.mjs');
   const { initialState } = await import('../lib/game/game.mjs');
   const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh' }, victim: '곽도현', state: initialState() };
@@ -282,7 +282,9 @@ test('질문 처리: 빈 답이나 너무 긴 답은 서버 오류가 아니라 
       metric: {}
     });
     const r = await runQuestion({ model, game, roleId: 'A', question: '어디 계셨어요?', attach: null, history: [] });
-    assert.equal(r.pass, false);
+    assert.equal(r.pass, true);
+    assert.equal(r.debug.fallback, true);
+    assert.equal(r.reply, "그건 잘 모르겠어.");
   }
 });
 
@@ -323,7 +325,9 @@ test('질문 처리: 영문이 섞인 잡담 답은 검증을 건너뛰지 않�
   };
   const r = await runQuestion({ model, game, roleId: 'D', question: '점심 뭐 드셨어요?', attach: null, history: [] });
   assert.ok(verified > 0);
-  assert.equal(r.pass, false);
+  assert.equal(r.pass, true);
+  assert.equal(r.debug.fallback, true);
+  assert.equal(r.reply, "그건 잘 모르겠어요.");
 });
 
 // ── 해금 판정 (docs/game/AI_REDESIGN_DECISIONS.md 4장) ──────────────
@@ -479,7 +483,7 @@ test('질문 처리: 판정을 먼저 기다리고 메인 모델은 한 번만, 
         assert.ok(!(req.system.join('') + req.user).includes('범인은'), '판정 입력에 정답(진상 문서) 없음');
         return { value: judged, metric: {} };
       }
-      return { value: task === 'draft' ? { reply: '대답', emotion: '기본' } : { pass: true, reason: '', disclosed: [] }, metric: {} };
+      return { value: task === 'draft' ? { reply: '대답', emotion: '기본' } : { pass: true, reason: '', disclosed: ['b_witness'] }, metric: {} };
     };
     const r = await runQuestion({ model, game, roleId: 'B', question: 'q', attach, history: [], remaining });
     return { r, order };
@@ -502,6 +506,39 @@ test('질문 처리: 판정을 먼저 기다리고 메인 모델은 한 번만, 
   const over = await run(JUDGED('case'), 0);
   assert.equal(over.r.reason, 'over_remaining');
   assert.deepEqual(over.order, ['judge']);
+});
+
+test('고백: 잠긴 단서와 검증 이유는 초안에 전달하지 않고 필요한 정정만 대체 대사로 남긴다', async () => {
+  const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh', _alibi: 'A' }, victim: '홍정민 강사님', state: initialState() };
+  const first = await runQuestion({ model: fixture, game, roleId: 'D', question: '점심때 어디 있었어?', history: [], attach: null });
+  assert.deepEqual(first.disclosed, ['d_alibi_a']);
+  game.state.D = first.state;
+  const last = { question: '점심때 어디 있었어?', reply: first.reply, attach: null };
+  const repeated = await runQuestion({ model: fixture, game, roleId: 'D', question: last.question, history: [last], attach: null });
+  assert.equal(repeated.reply, first.reply, '증거가 없으면 초기 알리바이를 유지한다');
+  game.state.D = repeated.state;
+
+  const drafts = [];
+  const model = async (task, req) => {
+    if (task === 'judge') return fixture(task, req);
+    if (task === 'verify') return { value: { task: 'verify', pass: false, reason: '보조배터리라는 마지막 거짓말', disclosed: [] }, metric: {} };
+    drafts.push(req);
+    return { value: { reply: '처음부터 같이 있었어.', emotion: '기본' }, metric: {} };
+  };
+  const result = await runQuestion({
+    model, game, roleId: 'D', question: '이 증언대로 식당에서 혼자 돌아간 거야?', history: [last],
+    attach: { type: 'turn', id: 'a-lunch', npc: 'kim', reply: '식당 앞에서 혼자 돌아갔어.', facts: ['a_lunch_a'] },
+  });
+  assert.equal(drafts.length, 2);
+  for (const { system, user } of drafts) {
+    assert.ok(user.includes(last.reply), '앞서 플레이어에게 한 말의 원문을 보낸다');
+    assert.match(user, /\[철회한 증언 ID\]\nd_alibi_a/);
+    assert.doesNotMatch(system + user, /보조배터리라는 마지막 거짓말|\[숨기고 있는 것/);
+  }
+  assert.equal(result.debug.fallback, true);
+  assert.deepEqual(result.disclosed, ['d_stage1_a']);
+  assert.match(result.reply, /처음부터 같이 밥 먹은 건 아니다/);
+  assert.ok(!result.disclosed.includes('d_alibi_a'));
 });
 
 test('답변 범위: 선택 증언만 전달하고 범위 밖 답변은 재생성한다', async () => {
@@ -739,7 +776,7 @@ test('캐시 친화 배치: 판정·검증의 앞부분과 스키마가 같고 �
   const du = drafts[1].user;
   const at = s => du.indexOf(s);
   assert.ok(at('[대화 기록') === 0 && at('[대화 기록') < at('[이번 답변에 사용할 증언]'), '기록이 맨 앞');
-  assert.ok(at('[숨기고 있는 것') < at('[이번 질문에 새로 인정할 것'), '해금 때만 바뀌는 상태가 질문마다 바뀌는 것보다 앞');
+  assert.ok(at('[철회한 증언 ID]') < at('[이번 질문에 새로 인정할 것'), '해금 때만 바뀌는 상태가 질문마다 바뀌는 것보다 앞');
   assert.ok(at('[이번 질문에 새로 인정할 것') < at('[질문 (데이터)]'), '질문이 상태보다 뒤');
 });
 

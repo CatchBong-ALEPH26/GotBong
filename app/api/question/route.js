@@ -246,9 +246,8 @@ export async function POST(request) {
       remaining: game.remaining,
     });
 
-    // 7. 되묻기·반려·답변 검증 실패: 질문 횟수를 줄이지 않는다.
-    //    여러 질문 반려는 항상 무료다. 그 밖의 무차감 응답이 3번 연속이면 다음 응답에서 1회 차감한다.
-    const answered = answer.status === "answered" && answer.pass;
+    // 7. 유효한 질문은 대사로 응답한다. 여러 질문은 무료로 돌려보내고, 반복 되묻기는 기존 차감을 적용한다.
+    const answered = answer.status === "answered";
     const free = game.tally.free ?? 0;
     const charge = answer.reason === "too_many"
       ? { used: 0, free, forced: false }
@@ -272,9 +271,7 @@ export async function POST(request) {
         message:
           (answer.status === "clarify"
             ? say("unclear", game.revision)
-            : answer.status === "rejected"
-              ? rejectThought(answer.reason, game.remaining, game.revision)
-              : say("answerFailed", game.revision)) +
+            : rejectThought(answer.reason, game.remaining, game.revision)) +
           (charge.forced ? " " + say("forcedCharge", game.revision) : ""),
         remaining,
         used: charge.used,
