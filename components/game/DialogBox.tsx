@@ -160,7 +160,7 @@ export function DialogBox(props: {
               value={draft.question}
               maxLength={view.config.questionMaxLength}
               disabled={blocked}
-              placeholder={left <= 0 ? "질문을 다 썼다. 조사와 수첩 정리, 제출은 할 수 있다." : blocked ? "더 이상 물을 수 없다." : "물어볼 것을 적자. 한 번에 세 가지까지 물을 수 있다."}
+              placeholder={left <= 0 ? "질문을 다 썼다. 조사와 수첩 정리, 제출은 할 수 있다." : blocked ? "더 이상 물을 수 없다." : "한 번에 한 가지만 물어보자."}
               onChange={(e) => setDraft({ ...draft, question: e.target.value })}
               onKeyDown={(e) => {
                 // 한글 조합 중 Enter는 보내지 않는다 (Safari는 isComposing 대신 keyCode 229로 알린다)

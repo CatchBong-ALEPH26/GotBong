@@ -247,9 +247,12 @@ export async function POST(request) {
     });
 
     // 7. 되묻기·반려·답변 검증 실패: 질문 횟수를 줄이지 않는다.
-    //    단 차감 없는 응답이 이미 연속 3번이면 이번 응답은 1회 차감한다 (무한 반복 방지).
+    //    여러 질문 반려는 항상 무료다. 그 밖의 무차감 응답이 3번 연속이면 다음 응답에서 1회 차감한다.
     const answered = answer.status === "answered" && answer.pass;
-    const charge = chargeFor({ answered, count: answer.count, free: game.tally.free ?? 0, remaining: game.remaining });
+    const free = game.tally.free ?? 0;
+    const charge = answer.reason === "too_many"
+      ? { used: 0, free, forced: false }
+      : chargeFor({ answered, count: answer.count, free, remaining: game.remaining });
     const remaining = game.remaining - charge.used;
     const tally = { ...game.tally, free: charge.free };
 
@@ -325,7 +328,7 @@ export async function POST(request) {
       gained,
     };
 
-    // 센 질문 수만큼 차감한다 (판정 단계에서 남은 횟수 이하인 것을 확인했다)
+    // 받아들인 질문 한 회를 차감한다.
     const response = {
       status: "accepted",
       turn: publicTurn(turn),

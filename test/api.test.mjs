@@ -210,7 +210,9 @@ test('증언 속 자료·대화 단서: 영수증은 갈래별 내용으로 한 
     const { db, request, ask, fixCast, jar } = start(t);
     await request('session');
     fixCast(alibi);
-    const a0 = await ask('kim', '1시쯤 어디 계셨어요?');
+    const location = await ask('kim', '1시쯤 어디 계셨어요?');
+    assert.equal(location.data.turn.material, undefined, '장소 질문만으로 영수증까지 주지 않는다');
+    const a0 = await ask('kim', '영수증 보여 주세요.');
     assert.equal(a0.data.turn.material?.id, 'receipt');
     assert.equal(a0.data.turn.material.form, 'paper');
     assert.equal(/추가 주문/.test(a0.data.turn.material.text), alibi === 'A', alibi + ' 갈래 영수증 내용');
@@ -665,26 +667,26 @@ test('최종 제출: 결과에 동기 채점 방식이 남는다', async t => {
   assert.equal(wrong.data.result.grader, null, '범인이 틀리면 채점하지 않는다');
 });
 
-test('질문 차감: 센 질문 수만큼 차감, 4개 이상·남은 횟수 초과는 반려(차감 없음)', async t => {
+test('질문 차감: 한 번에 한 질문만 받고 여러 질문은 반복해도 차감하지 않는다', async t => {
   const { db, request, ask, fixCast } = start(t);
   await request('session');
   fixCast();
-  const two = await ask('kim', '쉬는 시간에 어디 계셨어요? 누구 보셨어요?');
-  assert.equal(two.data.status, 'accepted');
-  assert.equal(two.data.used, 2);
-  assert.equal(two.data.remaining, 18);
-
-  const four = await ask('kim', '어디요? 언제요? 누구요? 왜요?');
-  assert.equal(four.data.status, 'rejected');
-  assert.equal(four.data.used, 0);
-  assert.equal(four.data.remaining, 18);
-
+  for (const input of [
+    '어디 있었고 자료는 몇 시에 냈어?',
+    '어디 있었어요? 누구 보셨어요?',
+    '어디요? 언제요? 누구요? 왜요?',
+    '몇 시에요? 누구요?',
+    '어디서요? 언제요?'
+  ]) {
+    const response = await ask('kim', input);
+    assert.equal(response.data.status, 'rejected');
+    assert.equal(response.data.used, 0);
+    assert.equal(response.data.remaining, 20);
+  }
   db.sql.prepare('UPDATE games SET remaining = 1').run();
-  const over = await ask('kim', '어디요? 누구요?');
-  assert.equal(over.data.status, 'rejected');
-  assert.equal(over.data.remaining, 1);
   const last = await ask('kim', '쉬는 시간에 어디 계셨어요?');
   assert.equal(last.data.status, 'accepted');
+  assert.equal(last.data.used, 1);
   assert.equal(last.data.remaining, 0);
   assert.equal((await ask('kim', '하나 더요')).code, 409, '남은 질문이 없으면 물을 수 없다');
 });
@@ -723,9 +725,10 @@ test('증거 함께 내밀기: 최대 3개를 한 질문에, 질문 수만큼만
   const turns = (await request('session')).data.turns;
   assert.equal(turns.find(x => x.id === three.data.turn.id).attach.length, 3);
 
-  // 질문 2개 + 증거 2개 → 2회 차감 (차감은 질문 수 기준)
+  // 증거를 함께 내밀어도 별개 질문이 두 개면 차감 없이 반려한다.
   const two = await ask('hwanggh', '이 기록 설명해 주세요? 1시쯤 어디 계셨어요?', [usblog, shortcut]);
-  assert.equal(two.data.used, 2);
+  assert.equal(two.data.status, 'rejected');
+  assert.equal(two.data.used, 0);
   // 하나만 내밀면 예전처럼 객체로 온다
   const single = await ask('hwanggh', '이건요?', usb);
   assert.equal(single.data.turn.attach.id, 'usb');
