@@ -185,6 +185,11 @@ async function play(cast) {
   has(receipt, 'a_receipt_' + b);
   assert.equal(receipt.material?.id, 'receipt', '영수증을 요청하면 자료를 받는다');
   if (branch === 'A') {
+    const alibi = await ask('D', '1시쯤 어디 있었어요?');
+    has(alibi, 'd_alibi_a');
+    assert.match(alibi.reply, /1시쯤/);
+    assert.ok(alibi.reply.includes(vars.A) && alibi.reply.includes(vars.C));
+    assert.doesNotMatch(alibi.reply, /처음부터/);
     has(await ask('D', '이 말은 어떻게 설명하실 거예요?', cite(a1)), 'd_stage1_a', 'M01-A');
     const c1 = await ask('C', '이 기록 보면 USB 찾으러 갔던 거죠?', clue('usblog'));
     has(c1, 'c_witness_a');
