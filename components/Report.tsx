@@ -155,7 +155,7 @@ export function Report({ view, onNewGame }: { view: GameView; onNewGame: () => P
                 <li key={m.id}>
                   <p className="q">
                     {nameOf(m.suspectId)} · Q. {m.question}
-                    {m.clueId && <span className="stamp-mini">증거: {evName(m.clueId)}</span>}
+                    {m.clueIds.length > 0 && <span className="stamp-mini">증거: {m.clueIds.map(evName).filter(Boolean).join(", ")}</span>}
                   </p>
                   <p className="a">A. {m.answer}</p>
                 </li>

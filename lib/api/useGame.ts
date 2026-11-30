@@ -9,7 +9,9 @@ import { CLUE_META, RULES, SPOT_TEXT, SUGGESTIONS, TESTIMONY_ICON, art, classroo
 import { isNewCase, previewApi, startPreview } from "@/lib/preview/ransomware";
 
 // ---------- 서버 응답 형태 (HANDOFF.md §3) ----------
-type ServerAttach = { type: "clue"; id: string; title: string } | { type: "turn"; id: string; npc: string; reply: string } | null;
+type ServerAttachOne = { type: "clue"; id: string; title: string } | { type: "turn"; id: string; npc: string; reply: string };
+/** 내민 증거. 없으면 null, 하나면 객체, 여러 개(최대 3)를 함께 내밀었으면 배열 */
+type ServerAttach = ServerAttachOne | ServerAttachOne[] | null;
 type ServerClue = { id: string; title: string; detail?: string };
 export type ServerTurn = {
   id: string;
@@ -72,7 +74,8 @@ export type AskResult = { type: "answer"; message: Message; used?: number; thoug
 export type GameActions = {
   beginInvestigation: () => void;
   investigate: (spotId: string) => Promise<InvestigateResult>;
-  ask: (input: { suspectId: string; question: string; clueId: string | null }) => Promise<AskResult>;
+  /** clueIds: 함께 내미는 증거 (최대 MAX_EVIDENCE 개, 없으면 빈 배열) */
+  ask: (input: { suspectId: string; question: string; clueIds: string[] }) => Promise<AskResult>;
   pinNote: (messageId: string, text: string) => void;
   unpinNote: (noteId: string) => void;
   addContradiction: (a: string, b: string, memo: string) => void;
@@ -191,7 +194,7 @@ function toMessage(t: ServerTurn, i: number): Message {
     id: t.id,
     suspectId: t.npc,
     question: t.question,
-    clueId: t.attach ? (t.attach.type === "clue" ? t.attach.id : `turn:${t.attach.id}`) : null,
+    clueIds: (Array.isArray(t.attach) ? t.attach : t.attach ? [t.attach] : []).map((a) => (a.type === "clue" ? a.id : `turn:${a.id}`)),
     answer: t.reply,
     emotion: EMOTION[t.emotion] ?? "neutral",
     createdAt: i,
@@ -331,7 +334,7 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
             usage: {
               pinned: local.notes.length,
               questionsUsed: session.maxQuestions - session.remaining,
-              evidenceShown: [...new Set(messages.flatMap((m) => (m.clueId ? [evidence.find((e) => e.id === m.clueId)?.name ?? ""] : [])))].filter(Boolean),
+              evidenceShown: [...new Set(messages.flatMap((m) => m.clueIds.map((id) => evidence.find((e) => e.id === id)?.name ?? "")))].filter(Boolean),
             },
           }
         : null,
@@ -362,11 +365,13 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
     [local.found, update, markClosed],
   );
 
-  const ask = useCallback<GameActions["ask"]>(async ({ suspectId, question, clueId }) => {
-    const attach = clueId ? (clueId.startsWith("turn:") ? { type: "turn", id: clueId.slice(5) } : { type: "clue", id: clueId }) : undefined;
+  const ask = useCallback<GameActions["ask"]>(async ({ suspectId, question, clueIds }) => {
+    const list = clueIds.map((id) => (id.startsWith("turn:") ? { type: "turn", id: id.slice(5) } : { type: "clue", id }));
+    // 하나면 예전처럼 객체로 보낸다 (서버는 객체·배열 모두 받는다)
+    const attach = list.length === 0 ? undefined : list.length === 1 ? list[0] : list;
     // 서버는 빈 질문을 받지 않는다. 증거만 내밀면 짧은 말을 붙인다.
     const q = question.trim() || "이것 좀 보세요.";
-    const fingerprint = JSON.stringify(["q", suspectId, q, clueId]);
+    const fingerprint = JSON.stringify(["q", suspectId, q, clueIds]);
     const body = { npc: suspectId, question: q, attach, requestId: requestId(fingerprint) };
     const r = await api<{ status: "accepted" | "clarify" | "rejected"; turn?: ServerTurn; message?: string; remaining: number; used?: number; thought?: string }>("/api/question", body).catch(markClosed);
     pending.current.delete(fingerprint);
