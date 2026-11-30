@@ -57,7 +57,7 @@ export const CLUE_META: Record<string, { form: ClueForm; icon: string; place: st
     reveal: {
       front: "/game/items/powerbank-front.png",
       back: "/game/items/powerbank-back.png",
-      cover: "겉면 글씨: PowerBank\n충전 잔량 표시등 4칸\n흔히 들고 다니는 보조배터리로 보인다.",
+      cover: "충전 잔량 표시등 4칸\n흔히 들고 다니는 보조배터리로 보인다.",
       name: "PowerBank (외장하드)",
     },
   },

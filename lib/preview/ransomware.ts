@@ -44,7 +44,7 @@ const CLUES: { id: string; title: string; detail: string }[] = [
   { id: "mentoring", title: "멘토링 신청표", detail: "전날 3시: {자랑}\n전날 4시 반: {불씨}" },
   { id: "usb", title: "키보드 옆 32GB USB", detail: "32GB USB\n뒷면 이름 스티커: {심부름}\n파일이 하나도 없다." },
   { id: "message", title: "스마트폰의 푸념 메시지", detail: "전날 밤 9시쯤\n{불씨}: 포폴 이렇게 할 거면 딴 거 알아보래. 사람들 다 듣는 데서. 그냥은 못 넘어가." },
-  { id: "powerbank", title: "검은 보조배터리", detail: "겉면 글씨: PowerBank\n뒤집어 보니 충전용 단자가 없고 USB-C 데이터 단자 하나뿐이다.\n뒷면 라벨: 외장 저장장치 1TB\n보조배터리가 아니라 외장하드다." },
+  { id: "powerbank", title: "검은 보조배터리", detail: "뒤집어 보니 충전용 단자가 없고 USB-C 데이터 단자 하나뿐이다.\n뒷면 라벨: 외장 저장장치 1TB / 장치 이름 PowerBank\n보조배터리가 아니라 외장하드다." },
 ];
 const SPOT_TO_CLUE: Record<string, string> = { "pc-chrome": "shortcut", "pc-devices": "usblog", "desk-usb": "usb", "mentoring-sheet": "mentoring" };
 
