@@ -513,6 +513,26 @@ test('질문 처리: 근접(해금선 미만, S1≥1)은 해금 없이 표정만
   assert.ok(!r.state.unlocked.includes('b_witness'));
 });
 
+test('말투 번짐 방지: 공통 규칙에 어느 인물의 말버릇 앙케이트 표현(첫마디·추임새·말끝·예문)도 없다', async () => {
+  // 공통 규칙은 네 명 모두에게 가므로, 한 사람의 실제 표현을 예시로 쓰면 다른 사람도 따라 쓴다
+  // (예: 건희의 "거에요" 가 공통 규칙 예시에 있어서 윤찬이 "~던 거에요" 라고 답함).
+  // 말투 이름("시어요체", "본론만 이야기함" 등)은 칸을 읽는 지시어라 공통 규칙에 풀이가 있어도 된다.
+  const { DRAFT_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
+  const { characters } = await import('../lib/game/data/characters.mjs');
+  const rules = DRAFT_RULES + JUDGE_RULES + VERIFY_RULES;
+  const values = o => typeof o === 'string' ? [o] : Object.values(o ?? {}).flatMap(values);
+  const directive = p => /체$|체와|본론만|짧게|길게|섞음|대답할/.test(p);
+  for (const c of Object.values(characters)) {
+    const phrases = ['openers', 'fillers', 'endings', 'examples']
+      .flatMap(k => values(c.speech[k]))
+      .flatMap(v => v.split(/\s*[,/]\s*|\.\.+|[()]/))
+      .map(p => p.replace(/^~/, '').trim())
+      // 한두 글자 흔한 말(네, 어, 그, 왜)은 빼고, 3글자 이상이거나 초성만 있는 표현(ㅎㅇ 등)만 본다
+      .filter(p => p && !directive(p) && (p.length >= 3 || /^[ㄱ-ㅎ]+$/.test(p)));
+    for (const p of new Set(phrases)) assert.ok(!rules.includes(p), `공통 규칙에 ${c.name}의 말버릇: ${JSON.stringify(p)}`);
+  }
+});
+
 test('프롬프트 누설: 범인이 숨긴 행동·동기는 다른 NPC 답변 프롬프트에 없고, 공통 규칙에는 사건 고유 내용이 없다', async () => {
   const { draftSystem, draftUser, DRAFT_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
   const { motive } = await import('../lib/game/data/case.mjs');
