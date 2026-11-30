@@ -814,13 +814,15 @@ button.px-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset:
 .access-title img { width: 32px; height: 32px; }
 .access-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; color: var(--line-dim); font-size: 15px; }
 .access-meta b { color: var(--cream); font-weight: 400; margin-left: 6px; }
-.access-body { position: relative; }
+.access-body { position: relative; display: grid; }
+/* 상세는 표 위에 겹쳐 뜨되(시안), 표보다 길면 창이 함께 늘어나 아래 안내를 덮지 않는다 */
+.access-body > * { grid-area: 1 / 1; }
 .access-table { display: grid; background: var(--plum-dark); box-shadow: 0 0 0 2px var(--line-dim); }
 .access-row { display: grid; grid-template-columns: 0.8fr 1fr 1.2fr 1.4fr; align-items: center; min-height: 44px; padding: 0 6px; border: 0; border-bottom: 2px solid rgb(242 211 173 / 0.18); background: transparent; color: var(--cream); font-size: 17px; text-align: center; cursor: pointer; }
 .access-row:last-child { border-bottom: 0; }
 .access-row.head { min-height: 38px; background: var(--plum-btn); color: var(--line); font-size: 15px; cursor: default; }
 .access-row:not(.head):hover { background: rgb(255 211 107 / 0.12); }
-.access-row.on { background: var(--yellow); color: var(--ink); }
+.access-row.on, .access-row.on:hover { background: var(--yellow); color: var(--ink); }
 .access-no { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .access-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--red); color: #fff; font-size: 12px; line-height: 1; }
 .access-mark.big { width: 24px; height: 24px; font-size: 15px; }
@@ -829,7 +831,7 @@ button.px-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset:
 .access-kind.in span { color: #4fbf63; }
 .access-kind.other span { color: var(--red); }
 .access-row.on .access-kind.in span { color: #237a36; }
-.access-detail { position: absolute; top: -6px; right: -6px; width: min(300px, 62%); padding: 14px; display: grid; gap: 12px; background: var(--plum); box-shadow: -3px 0 0 var(--line), 3px 0 0 var(--line), 0 -3px 0 var(--line), 0 3px 0 var(--line), 0 10px 0 rgb(0 0 0 / 0.35); animation: rise-in 200ms steps(3); }
+.access-detail { z-index: 1; justify-self: end; align-self: start; margin: -6px -6px 0 0; width: min(320px, 64%); padding: 14px; display: grid; gap: 12px; background: var(--plum); box-shadow: -3px 0 0 var(--line), 3px 0 0 var(--line), 0 -3px 0 var(--line), 0 3px 0 var(--line), 0 10px 0 rgb(0 0 0 / 0.35); animation: rise-in 200ms steps(3); }
 .access-detail-title { display: flex; align-items: center; gap: 8px; color: var(--line); font-size: 18px; }
 .access-kv { display: grid; grid-template-columns: auto 1fr; margin: 0; padding: 6px 10px; background: var(--paper-light); color: var(--paper-ink); }
 .access-kv dt, .access-kv dd { margin: 0; padding: 5px 8px; border-bottom: 2px solid #e4d3b4; }
@@ -845,7 +847,7 @@ button.px-chip:focus-visible { outline: 2px solid var(--yellow); outline-offset:
   .access { padding: 14px 12px 16px; }
   .access-row { font-size: 15px; }
   /* 좁은 화면에서는 상세가 표를 덮지 않고 아래에 붙는다 */
-  .access-detail { position: static; width: auto; margin-top: 12px; }
+  .access-detail { grid-area: 2 / 1; justify-self: stretch; width: auto; margin: 12px 0 0; }
   .access-gain { flex-direction: column; text-align: center; }
 }
 

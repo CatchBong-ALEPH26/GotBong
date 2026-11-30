@@ -99,7 +99,7 @@ export function AccessLogPanel(props: { log: AccessLog; secured: string[]; done:
               </dl>
               {has(cur.no) ? (
                 <button className="px-btn block access-secure" disabled={done} onClick={() => onPresent(cur.no)}>
-                  <PixelIcon name="clip" size={14} /> 확보한 기록 · 이 기록을 내밀기
+                  <PixelIcon name="clip" size={14} /> 확보함 · 이 기록 내밀기
                 </button>
               ) : (
                 <button className="px-btn block access-secure" disabled={done} onClick={() => secure(cur)}>
