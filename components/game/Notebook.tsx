@@ -396,7 +396,7 @@ function AccusePages({ view, actions, accuse, setAccuse }: { view: GameView; act
   const set = (p: Partial<AccuseDraft>) => setAccuse({ ...accuse, ...p });
   const suspect = view.scenario.suspects.find((s) => s.id === accuse.who);
   const motive = accuse.motive.trim();
-  const ready = !!suspect && !!motive;
+  const ready = !!suspect;
   const done = view.me.submitted;
   // 동기 문장 도우미: 계기(무슨 일 때문에)와 목적(무엇을 하려고)이 들어 있는지 가볍게 본다. 제출을 막지는 않는다.
   const hasCause = /때문|해서|당해|당했|받아서|받고|화가|서운|억울|놀림|놀려/.test(motive);
@@ -408,7 +408,7 @@ function AccusePages({ view, actions, accuse, setAccuse }: { view: GameView; act
     <>
       <section className="page">
         <h2 className="hand-title">최종 추리</h2>
-        <p className="pencil small">범인 1명과 동기. 제출은 한 번뿐이고 고칠 수 없다.</p>
+        <p className="pencil small">범인 1명을 고른다. 동기는 아는 만큼 적고, 제출은 한 번만 할 수 있다.</p>
         <div className="verdict-sentence">
           <p>
             범인은{" "}
@@ -474,12 +474,12 @@ function AccusePages({ view, actions, accuse, setAccuse }: { view: GameView; act
           <>
             <ul className="ready-list">
               <li className={suspect ? "ok" : ""}>{suspect ? "✓" : "○"} 범인을 골랐다</li>
-              <li className={motive ? "ok" : ""}>{motive ? "✓" : "○"} 동기를 썼다</li>
+              <li className={motive ? "ok" : ""}>{motive ? "✓ 동기를 썼다" : "○ 동기는 선택이다"}</li>
             </ul>
             <ul className="pencil-list">
               <li>질문이 남아 있어도 제출할 수 있다.</li>
-              <li>범인과 동기를 모두 맞혀야 해결이다.</li>
-              <li>AI가 동기의 뜻을 채점하느라 몇 초 걸린다.</li>
+              <li>범인 50점 · 핵심 동기까지 100점 · 구체적 계기까지 120점</li>
+              <li>동기를 적으면 뜻을 채점하는 데 몇 초 걸릴 수 있다.</li>
             </ul>
             <button className="stamp-btn" disabled={!ready} onClick={() => (setError(null), setConfirm(true))}>
               제출 · 한 번뿐
@@ -520,9 +520,9 @@ function AccusePages({ view, actions, accuse, setAccuse }: { view: GameView; act
         >
           <p className="say">
             범인은 <b>{suspect?.name}</b>.<br />
-            동기는 “{motive}”
+            {motive ? `동기는 “${motive}”` : "동기는 비워 둔다."}
           </p>
-          {!busy && !error && (!hasCause || !hasGoal) && <p className="dim">계기나 목적이 빠진 것 같다. 다시 보고 싶으면 “다시 볼래”.</p>}
+          {!busy && !error && motive && (!hasCause || !hasGoal) && <p className="dim">계기나 목적이 빠진 것 같다. 다시 보고 싶으면 “다시 볼래”.</p>}
           {error ? <p className="warn" role="alert">{error} 아직 제출되지 않았다.</p> : <p className="warn">제출하면 조사와 질문이 끝나고 고칠 수 없다.</p>}
         </Modal>
       )}

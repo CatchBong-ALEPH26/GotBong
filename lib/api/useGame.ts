@@ -27,6 +27,7 @@ export type ServerTurn = {
 };
 export type ServerResult = {
   score: 0 | 1;
+  points?: 0 | 50 | 100 | 120;
   grader?: "fixture" | "gemini" | "openai" | null;
   truth: string;
   cast: { npc: string; name: string; role: string; title: string; culprit?: boolean }[];
@@ -362,6 +363,7 @@ export function useGame(): { view: GameView | null; error: string | null; retry:
       report: r
         ? {
             verdict: r.score === 1 ? "win" : "lose",
+            points: r.points,
             mine: { culprit: nameOf(local.mine?.suspectId ?? ""), motive: local.mine?.motive ?? "" },
             truth: r.truth,
             grader: r.grader ?? null,

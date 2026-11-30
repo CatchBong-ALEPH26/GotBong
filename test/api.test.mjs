@@ -291,6 +291,7 @@ test('최종 제출: 사람 ID로 판정, 채점 실패는 0점이 아닌 502, �
 
   const ok = await request('submit', answer);
   assert.equal(ok.data.result.score, 1);
+  assert.equal(ok.data.result.points, 120);
   assert.equal(ok.data.result.cast.find(c => c.role === 'D').name, '건희');
   assert.deepEqual(ok.data.result.progress, { solved: [{ id: 'M01-A', title: '식당 알리바이의 빈틈' }], total: 6 });
   assert.equal(ok.data.result.grade, 'B', '범인·동기 정답 + 핵심 일부 = B');
@@ -309,16 +310,28 @@ test('최종 제출: 사람 ID로 판정, 채점 실패는 0점이 아닌 502, �
   fixCast();
   const wrong = await request('submit', { npc: 'kim', motive: '멘토링에서 사람들 앞에서 포폴을 무시당해서 복수하려고', requestId: 'submit-0003' });
   assert.equal(wrong.data.result.score, 0);
+  assert.equal(wrong.data.result.points, 0);
   assert.equal(wrong.data.result.grade, 'C');
   await request('reset', {});
   fixCast();
   const jealous = await request('submit', { npc: 'hwanggh', motive: '칭찬받은 친구가 질투 나서', requestId: 'submit-0004' });
   assert.equal(jealous.data.result.score, 0, '질투는 오답 동기 (시나리오 9절)');
+  assert.equal(jealous.data.result.points, 50);
   await request('reset', {});
   fixCast();
   const noInsult = await request('submit', { npc: 'hwanggh', motive: '멘토링 시간이 바뀌어서 복수했다', requestId: 'submit-0005' });
   assert.equal(noInsult.data.result.score, 0, '모욕 없이 "멘토링 + 복수" 낱말만으로는 정답이 아니다');
   assert.equal(jealous.data.result.grade, 'C');
+  await request('reset', {});
+  fixCast();
+  const core = await request('submit', { npc: 'hwanggh', motive: '강사님한테 수치심을 당해서 복수하려고 하였다', requestId: 'submit-0006' });
+  assert.equal(core.data.result.points, 100);
+  assert.equal(core.data.result.score, 1);
+  await request('reset', {});
+  fixCast();
+  const suspectOnly = await request('submit', { npc: 'hwanggh', motive: '', requestId: 'submit-0007' });
+  assert.equal(suspectOnly.data.result.points, 50);
+  assert.equal(suspectOnly.data.result.grader, null);
 });
 
 test('commit: revision이 어긋나면 요청 기록·상태가 모두 저장되지 않는다', async t => {

@@ -27,6 +27,7 @@ import {
 import { say } from "../../../lib/game/data/thoughts.mjs";
 
 const MAX_INPUT = 500;
+const MOTIVE_POINTS = { none: 50, core: 100, detail: 120 };
 
 // JSON 응답 공통 함수
 function json(data, status = 200) {
@@ -50,7 +51,7 @@ export async function POST(request) {
 
     // 2. 최종 제출 입력을 검사한다.
     const input = await readGameJson(request);
-    const { npc, requestId } = input;
+    const { npc, requestId, motive: rawMotive = "" } = input;
 
     if (
       typeof npc !== "string" ||
@@ -58,17 +59,16 @@ export async function POST(request) {
       !roleOf(game.cast, npc) ||
       typeof requestId !== "string" ||
       !/^[a-zA-Z0-9_-]{8,100}$/.test(requestId) ||
-      typeof input.motive !== "string" ||
-      !input.motive.trim() ||
-      input.motive.length > MAX_INPUT
+      typeof rawMotive !== "string" ||
+      rawMotive.length > MAX_INPUT
     ) {
       throw new GameHttpError(
         400,
-        `용의자와 범행 동기를 확인해 주세요. 최대 ${MAX_INPUT}자입니다.`
+        `용의자를 선택해 주세요. 동기는 최대 ${MAX_INPUT}자입니다.`
       );
     }
 
-    const motive = input.motive.trim();
+    const motive = rawMotive.trim();
 
     // 기존 Node API와 동일한 fingerprint 형식을 유지한다.
     const fingerprint = JSON.stringify([
@@ -104,13 +104,13 @@ export async function POST(request) {
     if (game.victim !== FIXED_VICTIM) throw new GameHttpError(409, say('noSession'));
 
     // 4. 범인이 맞을 때만 동기를 채점한다.
-    const roleId = roleOf(game.cast, npc);
-    let match = false;
+    const culpritOk = roleOf(game.cast, npc) === culprit;
+    let points = culpritOk ? 50 : 0;
     // 어떤 채점기로 동기를 판정했는지 결과에 남긴다.
     // 'fixture'는 키워드 비교(테스트 모드), 'gemini'·'openai'는 실제 AI. 범인을 틀리면 채점하지 않으므로 null.
     let grader = null;
 
-    if (roleId === culprit) {
+    if (culpritOk && motive) {
       const { model, mode } = modelFromEnv(env);
       grader = mode;
 
@@ -120,18 +120,21 @@ export async function POST(request) {
         answer: motive,
       });
 
-      match = graded.match === true;
+      points = MOTIVE_POINTS[graded.level];
     }
 
     // 5. 최종 판정 결과 생성
+    const cleared = points >= 100;
+    const progress = progressOf(game.state);
     const result = {
-      score: match ? 1 : 0,
+      score: cleared ? 1 : 0,
+      points,
       grader,
       truth: truthText(game),
       cast: revealCast(game),
       // 밝혀낸 모순 (해금 기록에서 계산). 범인 쪽 정보라 제출 뒤에만 보낸다
-      progress: progressOf(game.state),
-      grade: scoreGrade(match, progressOf(game.state).solved.map(s=>s.id)),
+      progress,
+      grade: scoreGrade(cleared, progress.solved.map(s => s.id)),
     };
 
     const response = { result };

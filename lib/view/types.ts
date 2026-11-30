@@ -123,10 +123,11 @@ export type Verdict = "win" | "lose";
 
 export type ReportView = {
   verdict: Verdict;
+  points?: 0 | 50 | 100 | 120;
   mine: { culprit: string; motive: string };
   truth: string; // 여러 줄
   cast: { name: string; title: string; culprit: boolean }[]; // 사람마다 실제로 맡았던 역할
-  /** 동기를 채점한 방식. fixture = 테스트용 키워드 비교, gemini·openai = 실제 AI, null = 범인이 틀려 채점 안 함 */
+  /** 동기를 채점한 방식. fixture는 테스트용 비교, gemini·openai는 실제 AI. null이면 동기를 채점하지 않은 결과. */
   grader: "fixture" | "gemini" | "openai" | null;
   usage: { questionsUsed: number; evidenceShown: string[]; pinned: number };
   /** 서버가 매긴 등급 (S/A/B/C). 없으면 표시하지 않는다 */

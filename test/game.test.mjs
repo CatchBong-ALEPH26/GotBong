@@ -9,12 +9,11 @@ globalThis.fetch = async (url, ...rest) => {
 };
 import { josa, fill, givenName } from '../lib/game/josa.mjs';
 import {
-  newCasting, initialState, applyJudgement, factView, publicCase, templateVars, roleOf, shuffle, lowFlags, progressOf,
-  attachList, attachListEvidence
+  newCasting, initialState, applyJudgement, dialogueVars, factView, publicCase, templateVars, roleOf, shuffle, lowFlags, progressOf
 } from '../lib/game/game.mjs';
 import { runQuestion } from '../lib/ai/pipeline.mjs';
 import { fixture } from '../lib/ai/llm.mjs';
-import { characterIds, characters } from '../lib/game/data/characters.mjs';
+import { characterAddress, characterIds, characters } from '../lib/game/data/characters.mjs';
 import { roles, roleIds } from '../lib/game/data/case.mjs';
 import { ALIBIS, FIXED_VICTIM, availableFacts, getMaterial, scoreGrade, accessLog, accessLogView } from '../lib/game/data/ransomware.mjs';
 import { victims } from '../lib/game/data/victims.mjs';
@@ -90,11 +89,11 @@ test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, �
     assert.equal(truth.includes('포폴을 고친다'), cast._alibi === 'B', '진상은 이 게임의 갈래만 설명');
     assert.ok(!placeholder.test(motiveText(game)));
     assert.deepEqual(revealCast(game).filter(c => c.culprit).map(c => c.npc), [cast.D]);
-    // 두 갈래에 같은 문장인 사실(3단계·동기)은 제외하고, 다른 갈래에만 있는 문장을 찾는다
-    const ownSays = new Set(roleIds.flatMap(r => availableFacts(r, cast._alibi).map(f => fill(f.say, vars))));
-    const otherSays = roleIds.flatMap(r => roles[r].facts.filter(f => f.branch && f.branch !== cast._alibi).map(f => fill(f.say, vars))).filter(x => !ownSays.has(x));
-    assert.ok(otherSays.length >= 5, '다른 갈래에만 있는 사실이 실제로 검사된다');
     for (const r of roleIds) {
+      const spoken = dialogueVars(game, cast[r]);
+      const ownSays = new Set(roleIds.flatMap(id => availableFacts(id, cast._alibi).map(f => fill(f.say, spoken))));
+      const otherSays = roleIds.flatMap(id => roles[id].facts.filter(f => f.branch && f.branch !== cast._alibi).map(f => fill(f.say, spoken))).filter(say => !ownSays.has(say));
+      assert.ok(otherSays.length >= 5, '다른 갈래에만 있는 사실이 실제로 검사된다');
       let prompt;
       const capture = async (task, input) => {
         prompt = input.system + input.user;
@@ -102,17 +101,28 @@ test('48가지 조합: 이름 치환·진상·동기·범인 역할이 맞고, �
       };
       await runQuestion({ model: capture, game, roleId: r, question: '어디 있었어?', history: [] });
       const text = prompt;
-      if (r === 'C') assert.ok(text.includes('1시부터 ' + josa(vars.A, '과/와') + ' 식당에서 밥을 먹었다.'));
+      if (r === 'C') assert.ok(text.includes('1시부터 ' + josa(spoken.A, '과/와') + ' 식당에서 밥을 먹었다.'));
       for (const say of otherSays) assert.ok(!text.includes(say), `${cast._alibi} 갈래 ${r} 프롬프트에 다른 갈래 사실: ${say.slice(0, 30)}`);
     }
   }
 });
 
-test('호칭: 수강생에게는 이름만 쓰고 강사님은 직함을 쓴다', () => {
+test('호칭은 화자와 상대에 따라 적용하고 호칭의 끝 글자로 조사를 고른다', () => {
   const game = { cast: { A: 'hwangyc', B: 'kim', C: 'won', D: 'hwanggh' }, victim: '곽도현' };
+  assert.deepEqual(dialogueVars(game, 'hwanggh').A, '윤찬 형님');
+  assert.equal(josa(characterAddress('hwanggh', 'kim'), '과/와'), '봉경 씨와');
+  assert.equal(josa(characterAddress('hwanggh', 'won'), '과/와'), '원 형님과');
+  assert.equal(josa(characterAddress('kim', 'won'), '이/가'), '원 님이');
+  assert.equal(characterAddress('won', 'hwangyc'), '윤찬 님');
+  assert.equal(characterAddress('hwangyc', 'hwanggh'), '건희 씨');
+  assert.equal(characterAddress('hwangyc', 'won'), '원 님');
+  assert.equal(characterAddress('hwangyc', 'hwangyc'), '윤찬');
   for (const roleId of roleIds) {
-    assert.match(draftSystem(game, roleId), /이름에 님이나 씨를 붙이지 않고/);
-    assert.match(draftSystem(game, roleId), /강사님이라는 직함/);
+    const system = draftSystem(game, roleId);
+    assert.match(system, /\[호칭\]/);
+    assert.match(system, /강사님이라는 직함/);
+    assert.match(system, /자신을 3인칭으로 지칭하지 않는다/);
+    assert.ok(!system.includes(characters[game.cast[roleId]].name + ' → '));
   }
 });
 
@@ -232,8 +242,7 @@ async function play(cast) {
   assert.ok(!a2.facts.includes('a_message'), '지적을 인정한 답에서는 메시지 존재만 흘리고 메시지는 아직 열리지 않는다');
   has(await ask('A', '어제 주고받았다는 메시지 보여 줄 수 있어?'), 'a_message', '푸념 메시지 획득');
   game.cluesFound.push('message');
-  await ask('D', '멘토링은요?', clue('mentoring'));
-  has(await ask('D', '이 메시지는 왜 보냈어요?', clue('message')), 'd_motive_' + b, 'M04');
+  has(await ask('D', '', clue('message')), 'd_motive_' + b, '푸념 메시지만 내밀어 M04');
   has(await ask('C', '이 USB는 왜 비어 있어요?', clue('usb')), 'c_usb_reason', 'O01');
   if (branch === 'A') {
     const b1 = await ask('B', '자습실 출입 기록 보여 줄 수 있어요?');
@@ -563,8 +572,8 @@ test('동기 채점: 규칙과 기준 동기는 system(정적), 답안만 user(�
   const { gradeMotive } = await import('../lib/ai/pipeline.mjs');
   const P = await import('../lib/ai/prompts.mjs');
   const seen = [];
-  const model = async (task, req) => { seen.push(req); return { value: { match: true }, metric: {} }; };
-  await gradeMotive({ model, reference: '기준', answer: '답안 하나' });
+  const model = async (task, req) => { seen.push(req); return { value: { level: 'core' }, metric: {} }; };
+  assert.equal((await gradeMotive({ model, reference: '기준', answer: '답안 하나' })).level, 'core');
   await gradeMotive({ model, reference: '기준', answer: '다른 답안' });
   assert.deepEqual(seen[0].system, seen[1].system);
   assert.equal(seen[0].system[0], P.MOTIVE_RULES);
@@ -620,12 +629,14 @@ test('반복 실패 힌트: 같은 조건 3회, 힌트는 한 번에 하나, 예
 });
 
 test('캐릭터 시트: 기본 성격은 인물에게, 시나리오 성격은 배정된 역할에 붙는다', async () => {
-  const { draftSystem } = await import('../lib/ai/prompts.mjs');
+  const { draftContext, draftSystem } = await import('../lib/ai/prompts.mjs');
   for (const id of characterIds) {
     const character = characters[id];
-    assert.deepEqual(Object.keys(character).sort(), ['id', 'name', 'personality', 'summary']);
+    const fields = id === 'hwangyc' ? ['id', 'name', 'personality', 'speechStyle', 'summary'] : ['id', 'name', 'personality', 'summary'];
+    assert.deepEqual(Object.keys(character).sort(), fields);
     assert.ok(character.personality.trim());
-    assert.equal(characterBlock(id), `[캐릭터: ${character.name}]\n\n[기본 성격]\n${character.personality}`);
+    const base = `[캐릭터: ${character.name}]\n\n[기본 성격]\n${character.personality}`;
+    assert.equal(characterBlock(id), id === 'hwangyc' ? base + '\n\n[말투]\n' + character.speechStyle : base);
   }
 
   for (const cast of allCasts) {
@@ -634,6 +645,7 @@ test('캐릭터 시트: 기본 성격은 인물에게, 시나리오 성격은 �
       const system = draftSystem(game, roleId);
       const id = cast[roleId];
       assert.ok(system.includes(characterBlock(id)));
+      assert.equal(system.includes('[말투]'), id === 'hwangyc');
       assert.ok(system.indexOf('[기본 성격]') < system.indexOf('[시나리오 성격]'));
       for (const attitude of Object.values(roles[roleId].temper)) assert.ok(system.includes(attitude));
       for (const otherId of characterIds.filter(otherId => otherId !== id)) {
@@ -641,6 +653,12 @@ test('캐릭터 시트: 기본 성격은 인물에게, 시나리오 성격은 �
       }
     }
   }
+  const cast = allCasts.find(entry => entry.D === 'hwangyc');
+  const game = { cast, victim: FIXED_VICTIM };
+  const context = { game, roleId: 'D', view: factView('D', initialState('A').D) };
+  const instruction = '이번 답변에는 머뭇거림 표현을 쓰지 않는다.';
+  assert.ok(draftContext({ ...context, history: [{ 답: '어… 잠깐만.' }, { 답: '그, 기억났음.' }] }).includes(instruction));
+  assert.ok(!draftContext({ ...context, history: [{ 답: '그 사람이 왔음.' }, { 답: '저, 잠깐만.' }] }).includes(instruction));
 });
 
 test('해금 근거: 본인 발언을 내밀어도 본인 사실은 풀리지 않는다 (needs 의 cite: 는 모두 다른 역할의 사실)', () => {

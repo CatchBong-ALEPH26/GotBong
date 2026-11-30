@@ -68,11 +68,11 @@ test('branch-specific M01, M02, M03, M04 plus O01 and O02 (six scoring units)',(
   }
 });
 
-test('motive requires its own two clue cards',()=>{
+test('the message card is sufficient evidence for the motive',()=>{
   for(const b of ['a','b']){
     const fact=roles.D.facts.find(f=>f.id===`d_motive_${b}`);
     assert.deepEqual(fact.after,[]);
-    assert.deepEqual(fact.needs.all,['clue:mentoring','clue:message']);
+    assert.equal(fact.needs,'clue:message');
   }
 });
 
