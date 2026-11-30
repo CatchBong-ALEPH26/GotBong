@@ -371,7 +371,7 @@ test('해금 조건: 질문에 해당하는 잠긴 증언의 필수 증거와 �
   // 메시지는 지적을 먼저 인정해야 열린다(신청표만 보여 주고 메시지를 바로 물어도 안 열림)
   assert.deepEqual(applyJudgement('A', game.A, 'a_message', { evidence: ['clue:mentoring'] }).newly, []);
   const a = applyJudgement('A', game.A, 'a_correction', { evidence: ['clue:mentoring'] });
-  assert.deepEqual(a.newly, ['a_correction']);
+  assert.deepEqual(a.newly, ['a_correction', 'a_message_hint'], '지적을 인정하면 메시지를 주고받았다는 말도 함께 흘린다');
   assert.deepEqual(applyJudgement('A', a.state, 'a_message').newly, ['a_message']);
   assert.deepEqual(applyJudgement('A', game.A, 'a_correction').newly, []);
 });
@@ -549,8 +549,9 @@ test('질문 처리: 신청표를 내밀고 정말 칭찬만 받았는지 물으
   const early = await ask('어제 받은 메시지 있어?');
   assert.deepEqual(early.debug.unlocked, [], '지적을 인정하기 전에는 메시지를 바로 물어도 열리지 않는다');
   const answer = await ask('정말 칭찬만 받았어?');
-  assert.deepEqual(answer.debug.unlocked, ['a_correction']);
-  assert.ok(answer.disclosed.includes('a_correction'));
+  assert.deepEqual(answer.debug.unlocked, ['a_correction', 'a_message_hint']);
+  assert.ok(answer.disclosed.includes('a_correction') && answer.disclosed.includes('a_message_hint'), '지적과 흘리는 말을 모두 말한다');
+  assert.ok(!answer.disclosed.includes('a_message'));
   game.state = { ...game.state, A: answer.state };
   const message = await runQuestion({ model: fixture, game, roleId: 'A', question: '어제 주고받았다는 메시지 보여 줄 수 있어?', attach: null,
     history: [{ question: '정말 칭찬만 받았어?', reply: answer.reply, attach }] });
