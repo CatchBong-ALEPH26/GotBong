@@ -557,6 +557,44 @@ test('질문 처리: 근접(해금선 미만, S1≥1)은 해금 없이 표정만
   assert.ok(!r.state.unlocked.includes('b_witness'));
 });
 
+test('역할 성향: 네 역할 모두 상황별 태도가 있고, 답변 프롬프트에만 들어가며(판정·검증 제외), 지금 상황 칸을 코드가 고른다', async () => {
+  const { draftSystem, draftUser, fastPrefix, TEMPER_LABELS, temperNow } = await import('../lib/ai/prompts.mjs');
+  const { characters } = await import('../lib/game/data/characters.mjs');
+  for (const r of roleIds) {
+    const t = roles[r].temper;
+    for (const k of Object.keys(TEMPER_LABELS)) assert.ok(typeof t?.[k] === 'string' && t[k].length > 5, `${r} temper.${k}`);
+    // 성향은 태도만: 판마다 누구든 맡으므로 사람 이름이나 말투 지시(반말·존댓말·말끝)를 쓰지 않는다
+    const text = Object.values(t).join(' ');
+    for (const c of Object.values(characters)) assert.ok(!text.includes(c.name), `${r} 성향에 사람 이름 ${c.name}`);
+    assert.ok(!/반말|존댓말|말끝|~요|~어\b/.test(text), r + ' 성향에 말투 지시');
+  }
+  const game = { cast: allCasts[5], victim: '홍정민 강사님', state: initialState() };
+  for (const r of roleIds) {
+    // 역할 성향 전체는 답변 프롬프트(역할 블록)에, 판정·검증 공통 앞부분에는 없다 (점수에 영향을 주지 않게)
+    assert.ok(draftSystem(game, r).includes(roles[r].temper.pressed), r + ' 답변 프롬프트에 성향');
+    assert.ok(!fastPrefix(game, r).includes(roles[r].temper.pressed), r + ' 판정 프롬프트에 성향 없음');
+  }
+  // 지금 상황 칸 고르기: 새로 인정 → cracked, 잡담 → chat, 추궁·반복 → pressed, 털어놓은 뒤 → afterward, 아니면 base
+  const t = roles.C.temper;
+  const view = (x = {}) => ({ active: [{ id: 'c_lunch', start: true }], fresh: [], hidden: [], revoked: [], ...x });
+  assert.equal(temperNow(t, view({ fresh: [{ id: 'c_witness_a' }] }), 'case'), t.cracked);
+  assert.equal(temperNow(t, view(), 'chat'), t.chat);
+  assert.equal(temperNow(t, view(), 'accuse'), t.pressed);
+  assert.equal(temperNow(t, view(), 'case', true), t.pressed);
+  assert.equal(temperNow(t, view({ active: [{ id: 'c_lunch', start: true }, { id: 'c_usb_reason' }] }), 'case'), t.afterward);
+  assert.equal(temperNow(t, view(), 'case'), t.base);
+  const user = draftUser({ game, roleId: 'C', view: factView('C', game.state.C), history: [], attachment: null, kind: 'accuse', question: 'q' });
+  assert.ok(user.includes('[지금 태도] ' + t.pressed), '답변 가변 부분에 지금 태도 한 줄');
+});
+
+test('친구 전제: 플레이어는 친한 친구, 말투는 "친한 친구에게" 칸, 플레이어는 호칭 없이', async () => {
+  const { DRAFT_RULES } = await import('../lib/ai/prompts.mjs');
+  assert.match(DRAFT_RULES, /플레이어는 너의 친한 친구/);
+  assert.match(DRAFT_RULES, /"친한 친구에게" 칸을 따른다/);
+  assert.ok(!/아직 친하지 않다|외부 조사자|플레이어는 "처음 보는 사람"/.test(DRAFT_RULES), '예전 전제 문장 없음');
+  assert.match(DRAFT_RULES, /호칭 없이/);
+});
+
 test('말투 번짐 방지: 공통 규칙에 어느 인물의 말버릇 앙케이트 표현(첫마디·추임새·말끝·예문)도 없다', async () => {
   // 공통 규칙은 네 명 모두에게 가므로, 한 사람의 실제 표현을 예시로 쓰면 다른 사람도 따라 쓴다
   // (예: 건희의 "거에요" 가 공통 규칙 예시에 있어서 윤찬이 "~던 거에요" 라고 답함).
@@ -578,11 +616,14 @@ test('말투 번짐 방지: 공통 규칙에 어느 인물의 말버릇 앙케�
 });
 
 test('프롬프트 누설: 범인이 숨긴 행동·동기는 다른 NPC 답변 프롬프트에 없고, 공통 규칙에는 사건 고유 내용이 없다', async () => {
-  const { draftSystem, draftUser, DRAFT_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
-  const { motive } = await import('../lib/game/data/case.mjs');
-  // 공통 규칙은 네 NPC 모두에게 간다. 사건 고유 낱말(단서·범행 수단)을 쓰지 않고 목록 이름만 가리킨다
-  for (const word of ['수신기', '휴지통', '대화방', '빌드', '룰렛', '키보드', '보복', '앙갚']) {
-    assert.ok(!(DRAFT_RULES + JUDGE_RULES + VERIFY_RULES).includes(word), '공통 규칙에 사건 고유 낱말: ' + word);
+  const { draftSystem, draftUser, DRAFT_RULES, FAST_RULES, JUDGE_RULES, VERIFY_RULES } = await import('../lib/ai/prompts.mjs');
+  const { motive, clues, materials, accessLog, caseKeywords, FIXED_VICTIM } = await import('../lib/game/data/case.mjs');
+  // NPC가 받는 공통 규칙(답변·판정·검증)은 네 NPC 모두에게 간다. 사건 고유 낱말을 쓰지 않고 목록 이름만 가리킨다.
+  // 낱말은 지금 시나리오 데이터에서 뽑는다 (사건이 바뀌어도 그 사건 기준으로 검사). 동기 채점 규칙은 제출 뒤에만 쓰여 제외.
+  const caseWords = [...clues.map(c => c.title), ...Object.values(materials).map(m => m.title), accessLog.title, ...caseKeywords, FIXED_VICTIM];
+  assert.ok(caseWords.length > 10, '검사할 낱말이 실제로 있다');
+  for (const word of caseWords) {
+    assert.ok(!(DRAFT_RULES + FAST_RULES + JUDGE_RULES + VERIFY_RULES).includes(word), '공통 규칙에 사건 고유 낱말: ' + word);
   }
   for (const cast of allCasts.slice(0, 4)) {
     const game = { cast, victim: '곽도현', state: initialState() };
@@ -749,12 +790,12 @@ test('반복 실패 힌트: 같은 기준이 게임 단위로 연속 3번 낮으
   assert.equal(lows.G2, 2);
 });
 
-test('캐릭터 시트: 성격 + 말버릇 앙케이트만 남고, 앙케이트 필수 칸(평상시)이 있고, 프롬프트에 원문 그대로 실린다', () => {
-  const allowed = ['id', 'name', 'summary', 'address', 'personality', 'speech'];
+test('캐릭터 시트: 말버릇 앙케이트만 남고(성격 없음, 태도는 역할 성향), 앙케이트 필수 칸(평상시)이 있고, 프롬프트에 원문 그대로 실린다', () => {
+  // 성격은 2026-11-30 지웠다: 역할이 판마다 바뀌므로 태도는 시나리오 역할 성향(temper)만 정한다 (백업: docs/game/character-personality-backup.md)
+  const allowed = ['id', 'name', 'summary', 'address', 'speech'];
   for (const id of characterIds) {
     const c = characters[id];
     assert.deepEqual(Object.keys(c).sort(), [...allowed].sort(), id);
-    assert.ok(c.personality.length > 0, id);
     for (const part of ['register', 'endings']) {
       for (const a of AUDIENCES) assert.ok(c.speech[part][a]?.['평상시'], `${id} ${part} ${a} 평상시`);
     }
@@ -767,7 +808,7 @@ test('캐릭터 시트: 성격 + 말버릇 앙케이트만 남고, 앙케이트 
     }
     const block = characterBlock(id);
     for (const v of Object.values(c.speech.examples)) assert.ok(block.includes(v), id + ' 예문 원문');
-    assert.ok(!/잡담용 정보|금지 주제|취조받을 때/.test(block), id + ' 예전 시트 항목 없음');
+    assert.ok(!/잡담용 정보|금지 주제|취조받을 때|성격:/.test(block), id + ' 예전 시트 항목·성격 없음');
   }
 });
 
