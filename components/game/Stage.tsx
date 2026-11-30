@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- 픽셀 배경은 원본 그대로 계단을 유지해 확대한다 */
 import type { GameView, Hotspot, Scene } from "@/lib/view/types";
-import { TEACHER } from "@/lib/scene/classroom";
+import { ACCESS_PANEL, TEACHER } from "@/lib/scene/classroom";
 
 export type Hit = { type: "suspect"; id: string } | { type: "teacher" } | { type: "spot"; spot: Hotspot } | { type: "empty" };
 
@@ -37,6 +37,24 @@ export function Stage(props: { view: GameView; scene: Scene; target: string | nu
       {scene.id === "classroom" && (
         <>
           <img className="npc-art" style={box(TEACHER.art)} src={TEACHER.crouch} alt="" draggable={false} />
+          {/* 출입구 옆 벽의 출입통제 장치 (배경 그림에 없어 화면 요소로 얹는다. 누르는 곳은 아래 small 의 door-lock) */}
+          <svg className="access-panel" style={box(ACCESS_PANEL)} viewBox="0 0 20 32" preserveAspectRatio="none" aria-hidden="true">
+            {/* 카드 리더기 (봉경 시안 2026-11-30): 짙은 몸체, 위 초록 표시등, 파란 화면의 카드 그림, 아래 무선 신호. 벽 각도는 CSS(.access-panel)의 원근 회전 */}
+            <rect x="1" y="1" width="18" height="30" rx="2.5" fill="#15161e" />
+            <rect x="2" y="2" width="16" height="28" rx="2" fill="#2e3040" />
+            <rect x="2" y="2" width="1.2" height="28" rx="0.6" fill="#4a4d61" />
+            {/* 가까운 쪽(오른쪽) 옆면: 벽에서 튀어나온 두께 */}
+            <rect x="16.6" y="2" width="1.6" height="28" rx="0.6" fill="#1d1f2a" />
+            <rect className="access-panel-led" x="6" y="4" width="8" height="1.4" rx="0.7" fill="#4fe07a" />
+            <rect x="4.5" y="8" width="11" height="9" rx="1" fill="#16285e" />
+            <rect className="access-panel-screen" x="5.3" y="8.8" width="9.4" height="7.4" rx="0.6" fill="#2f5fd6" />
+            <rect x="7.2" y="10.6" width="5.6" height="3.8" rx="0.6" fill="#cfe6ff" />
+            <rect x="7.2" y="11.4" width="5.6" height="0.8" fill="#6f9fe8" />
+            <rect x="7.9" y="13.1" width="1.8" height="0.6" fill="#6f9fe8" />
+            <circle cx="10" cy="23.5" r="0.9" fill="#c9cde0" />
+            <path d="M7.9 21.4 A3 3 0 0 0 7.9 25.6 M12.1 21.4 A3 3 0 0 1 12.1 25.6" stroke="#c9cde0" strokeWidth="0.8" fill="none" strokeLinecap="round" />
+            <path d="M6.3 19.8 A5.2 5.2 0 0 0 6.3 27.2 M13.7 19.8 A5.2 5.2 0 0 1 13.7 27.2" stroke="#9ea3b8" strokeWidth="0.8" fill="none" strokeLinecap="round" />
+          </svg>
           <button className="hit npc" style={box(TEACHER.hit)} aria-label={view.scenario.victim} onClick={fire({ type: "teacher" })}>
             <span className="name-tag" aria-hidden="true">{view.scenario.victim}</span>
           </button>

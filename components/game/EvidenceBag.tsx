@@ -6,6 +6,7 @@ import { PixelIcon } from "@/components/pixel/PixelIcon";
 
 const GROUPS: { kind: Evidence["kind"]; label: string }[] = [
   { kind: "scene", label: "단서" },
+  { kind: "record", label: "물증" },
   { kind: "testimony", label: "증언" },
 ];
 

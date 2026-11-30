@@ -10,6 +10,7 @@ import { Notebook, PAGE_LOG, emptyAccuseDraft, type AccuseDraft } from "./Notebo
 import { Closeup, ClueView } from "./Closeup";
 import { ClueCard } from "./ClueCard";
 import { IntroScreen } from "./IntroScreen";
+import { AccessLogPanel } from "./AccessLog";
 import { ALL_FOUND_HINT, HINTS, HINT_ORDER, fillVictim, TEACHER } from "@/lib/scene/classroom";
 import { play, setBgm } from "@/lib/audio/sound";
 
@@ -19,7 +20,7 @@ const HINT_AUTO_MS = 100_000;
 /** 아무것도 없는 곳을 연달아 이만큼 누르면 단서 표시가 반짝인다. */
 const EMPTY_CLICKS_GLOW = 4;
 
-type Overlay = null | { kind: "notebook" } | { kind: "bag" };
+type Overlay = null | { kind: "notebook" } | { kind: "bag" } | { kind: "access" };
 
 /**
  * D 형태 진행 화면: 픽셀 장면 + 레트로 대사창. 대사는 AI 서버가 만든다.
@@ -90,6 +91,15 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
     } catch (e) {
       play("notice");
       setDialog({ kind: "notice", key: `look-${Date.now()}`, text: `${(e as Error).message} 다시 눌러 조사해 보자.` });
+      return;
+    }
+    if (r.record) {
+      // 출입통제 장치: 출입기록 조회 창을 연다 (단서 카드가 아니라 한 줄씩 확보하는 물증)
+      play("open");
+      setTarget(null);
+      setCardId(null);
+      setOverlay({ kind: "access" });
+      setDialog({ kind: "narrate", key: `${spot.id}-${Date.now()}`, title: spot.label, text: "출입기록을 조회했다. 수상한 줄을 골라 물증으로 확보해 두자." });
       return;
     }
     if (r.evidence && r.isNew) {
@@ -362,6 +372,16 @@ export function GameScreen({ view, actions }: { view: GameView; actions: GameAct
         </div>
       </div>
 
+      {overlay?.kind === "access" && view.accessLog && (
+        <AccessLogPanel
+          log={view.accessLog}
+          secured={view.secured}
+          done={done}
+          onSecure={actions.secureRecord}
+          onPresent={(no) => presentOne(`rec:${view.accessLog!.id}:${no}`)}
+          onClose={() => setOverlay(null)}
+        />
+      )}
       {overlay?.kind === "bag" && <EvidenceBag view={view} selectedIds={draft.clueIds} onUse={present} onClose={() => setOverlay(null)} />}
       {overlay?.kind === "notebook" && (
         <Notebook

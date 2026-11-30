@@ -417,6 +417,62 @@ test('조사 기록: 찾은 단서를 서버에 한 번만 기록, revision 은 
   assert.deepEqual(JSON.parse(db.sql.prepare('SELECT clues_found FROM games WHERE id = ?').get(old).clues_found), ['shortcut', 'usblog']);
 });
 
+test('출입기록: 출입통제 장치를 조회해야 기록 줄을 내밀 수 있고, 갈래별 내용·찾은 기록·세션 records, 역할은 비노출', async t => {
+  const { thoughts } = await import('../lib/game/data/thoughts.mjs');
+  for (const alibi of ['A', 'B']) {
+    const { db, request, ask, fixCast, jar } = start(t);
+    const s0 = (await request('session')).data;
+    fixCast(alibi);
+    assert.equal(s0.records, undefined, '조회 전에는 출입기록을 보내지 않는다');
+    const early = await ask('won', '이 기록 보세요', { type: 'record', id: 'accesslog:002' });
+    assert.equal(early.code, 400);
+    assert.ok(thoughts.clueNotFound.includes(early.data.error));
+
+    const revision = db.sql.prepare('SELECT revision FROM games WHERE id = ?').get(jar.game).revision;
+    const r = (await request('investigate', { spot: 'door-lock' })).data;
+    assert.equal(r.clue, null, '단서 카드가 아니다');
+    const rows = r.record.rows.map(x => [x.time, x.kind, x.name]);
+    assert.deepEqual(rows, alibi === 'A'
+      ? [['13:00', '잠금', FIXED_VICTIM], ['13:03', '입실', '건희'], ['13:18', '입실', '원'], ['14:00', '입실', FIXED_VICTIM]]
+      : [['13:00', '잠금', FIXED_VICTIM], ['13:18', '입실', '원'], ['13:45', '입실', '건희'], ['14:00', '입실', FIXED_VICTIM]]);
+    assert.equal(r.record.rows[1].text, alibi === 'A' ? '1시 3분에 건희가 입실한 것으로 기록되어 있다.' : '1시 18분에 원이 입실한 것으로 기록되어 있다.');
+    assert.ok(!JSON.stringify(r).includes('"who"'), '역할 ID는 브라우저로 보내지 않는다');
+    assert.deepEqual(JSON.parse(db.sql.prepare('SELECT clues_found FROM games WHERE id = ?').get(jar.game).clues_found), ['accesslog']);
+    assert.equal(db.sql.prepare('SELECT revision FROM games WHERE id = ?').get(jar.game).revision, revision);
+
+    const snap = (await request('session')).data;
+    assert.deepEqual(snap.records, [r.record], '새로고침해도 조회한 기록이 온다');
+    assert.equal(snap.clues.length, 5, '단서 카드는 5장 그대로');
+
+    assert.equal((await ask('won', '이 기록 보세요', { type: 'record', id: 'accesslog:999' })).code, 400);
+    assert.equal((await ask('won', '이 기록 보세요', { type: 'record', id: 'shortcut' })).code, 400);
+    const shown = await ask('kim', '이 기록 아세요?', { type: 'record', id: 'accesslog:001' });
+    assert.equal(shown.code, 200);
+    assert.deepEqual(shown.data.turn.attach, { type: 'record', id: 'accesslog:001', title: `출입기록 13:00 잠금 · ${FIXED_VICTIM}` });
+    assert.equal((await request('session')).data.turns.at(-1).attach.who, undefined);
+
+    // 여러 증거와 함께 내밀기: 기록 줄 + 단서 카드. 공개 attach 는 배열, 기록 줄의 who 는 빠진다
+    assert.equal((await request('investigate', { spot: 'pc-devices' })).data.clue.id, 'usblog');
+    const cNo = r.record.rows.find(x => x.name === '원').no;
+    const both = await ask('won', '1시 18분에 들어왔고 이 기록도 있죠?', [{ type: 'record', id: 'accesslog:' + cNo }, { type: 'clue', id: 'usblog' }]);
+    assert.equal(both.code, 200);
+    assert.deepEqual(both.data.turn.attach.map(a => a.type), ['record', 'clue']);
+    assert.ok(!JSON.stringify(both.data.turn.attach).includes('"who"'));
+  }
+});
+
+test('출입기록: 다른 증거 없이 기록 줄만으로 심부름의 목격 고백이 열린다 (봉경 결정 2026-11-30)', async t => {
+  for (const alibi of ['A', 'B']) {
+    const { request, ask, fixCast, unlocked } = start(t);
+    await request('session');
+    fixCast(alibi);
+    const r = (await request('investigate', { spot: 'door-lock' })).data;
+    const cNo = r.record.rows.find(x => x.name === '원').no;
+    await ask('won', '1시 18분에 강의실에 왜 들어왔어요?', { type: 'record', id: 'accesslog:' + cNo });
+    assert.ok(unlocked('C').includes('c_witness_' + alibi.toLowerCase()));
+  }
+});
+
 test('방 수 제한: 사람당 진행 중 2개, 서비스 전체 MAX_ACTIVE_ROOMS, 휴면 방은 세지 않는다', async t => {
   const { thoughts } = await import('../lib/game/data/thoughts.mjs');
   const { db, request, jar } = start(t);

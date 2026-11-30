@@ -16,7 +16,7 @@ import { runQuestion } from '../lib/ai/pipeline.mjs';
 import { fixture } from '../lib/ai/llm.mjs';
 import { characterIds, characters, SITUATIONS, AUDIENCES } from '../lib/game/data/characters.mjs';
 import { roles, roleIds } from '../lib/game/data/case.mjs';
-import { ALIBIS, FIXED_VICTIM, availableFacts, getMaterial, scoreGrade } from '../lib/game/data/ransomware.mjs';
+import { ALIBIS, FIXED_VICTIM, availableFacts, getMaterial, scoreGrade, accessLog, accessLogView } from '../lib/game/data/ransomware.mjs';
 import { victims } from '../lib/game/data/victims.mjs';
 import { addressTable, characterBlock } from '../lib/ai/prompts.mjs';
 
@@ -448,7 +448,9 @@ test('시나리오 데이터: 잠긴 사실마다 중요도·핵심 요소·근�
       for (const id of f.after) assert.ok(roles[r].facts.some(x => x.id === id), f.id + ' 앞 단계 ' + id);
       for (const atom of needAtoms(f.needs)) {
         const [kind, id] = atom.split(':');
-        assert.ok(kind === 'clue' ? clueIds.includes(id) : kind === 'cite' && allFacts.includes(id), f.id + ' 필요 근거 ' + atom);
+        // log:<역할> 은 출입기록의 그 사람 입실 줄. 두 갈래 모두에 입실 줄이 있어야 한다
+        const logged = kind === 'log' && ['A', 'B'].every(b => accessLog.rows[b].some(x => x.who === id && x.kind === '입실'));
+        assert.ok(kind === 'clue' ? clueIds.includes(id) : kind === 'log' ? logged : kind === 'cite' && allFacts.includes(id), f.id + ' 필요 근거 ' + atom);
       }
     }
   }
@@ -756,5 +758,49 @@ test('해금 근거: 본인 발언을 내밀어도 본인 사실은 풀리지 �
     for (const f of roles[r].facts) for (const c of citesIn(f.needs).filter(x => x.startsWith('cite:'))) {
       assert.ok(!own.has(c), `${f.id} 의 근거 ${c} 가 같은 역할의 사실이다`);
     }
+  }
+});
+
+test('출입기록: 48개 배정 모두 이름·갈래가 맞고, 기록 줄은 심부름 목격·불씨 1단계만 열며 범인 확정(M03)·동기(M04)는 열지 않는다', async () => {
+  const { attachEvidence } = await import('../lib/game/game.mjs');
+  for (const cast of allCasts) for (const branch of ALIBIS) {
+    const c = { ...cast, _alibi: branch };
+    const vars = templateVars({ cast: c, victim: FIXED_VICTIM });
+    const view = accessLogView(branch, vars, fill);
+    const entries = view.rows.filter(r => r.kind === '입실' && r.name !== FIXED_VICTIM);
+    assert.deepEqual(entries.map(r => r.name), branch === 'A' ? [vars.D, vars.C] : [vars.C, vars.D]);
+    assert.ok(!view.rows.some(r => [vars.A, vars.B].includes(r.name)), '자랑·초조는 강의실에 들어오지 않았다');
+    for (const r of view.rows) assert.ok(!/\{|\}/.test(r.text), r.text);
+  }
+  const rowId = (branch, who) => 'accesslog:' + accessLog.rows[branch].find(r => r.who === who && r.kind === '입실').no;
+  for (const branch of ALIBIS) {
+    const b = branch.toLowerCase();
+    const cast = { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh', _alibi: branch };
+    const game = { cast, victim: FIXED_VICTIM, state: initialState(branch), cluesFound: ['accesslog'] };
+    const rec = who => ({ type: 'record', id: rowId(branch, who), who, title: '출입기록', detail: '출입기록' });
+    assert.deepEqual(attachEvidence(rec('C')), ['log:C']);
+    const turns = [];
+    const ask = async (roleId, question, attach) => {
+      const history = turns.filter(t => t.role === roleId);
+      const r = await runQuestion({ model: fixture, game, roleId, question, attach, history, remaining: 20 });
+      game.state = { ...game.state, [roleId]: r.state };
+      turns.push({ role: roleId, question, reply: r.reply, attach });
+      return r;
+    };
+    // 심부름: 1시 18분 입실 기록만으로 USB를 찾으러 갔던 일과 목격을 털어놓는다
+    assert.ok((await ask('C', '1시 18분에 강의실 왜 들어갔어요?', rec('C'))).disclosed.includes('c_witness_' + b));
+    // 불씨: 자기 입실 기록은 1단계만 흔든다. 강사님 자리(M02)·PowerBank(M03)는 그대로 잠겨 있다
+    if (branch === 'B') {
+      const early = await ask('D', '이 시간에 들어왔네요?', rec('D'));
+      assert.ok(!early.disclosed.includes('d_stage1_b'), 'B는 저장 기록을 먼저 봐야 한다');
+      await ask('D', '포폴 저장 기록 보여 줄 수 있어요?');
+    }
+    const d = await ask('D', '이 시간에 들어왔네요? 자리 비운 거죠?', rec('D'));
+    assert.ok(d.disclosed.includes('d_stage1_' + b), 'M01-' + branch);
+    for (const id of ['d_stage2_' + b, 'd_stage3_' + b, 'd_motive_' + b]) assert.ok(!game.state.D.unlocked.includes(id), id);
+    // 다른 사람의 입실 줄은 불씨의 거짓말을 깨지 않는다
+    const other = { cast, victim: FIXED_VICTIM, state: initialState(branch), cluesFound: ['accesslog'] };
+    const r = await runQuestion({ model: fixture, game: other, roleId: 'D', question: '이 기록은요?', attach: rec('C'), history: [], remaining: 20 });
+    assert.ok(!r.disclosed.some(id => id.startsWith('d_stage')), r.disclosed.join());
   }
 });
