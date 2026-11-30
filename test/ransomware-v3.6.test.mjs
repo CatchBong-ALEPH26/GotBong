@@ -81,7 +81,7 @@ test('witness face is branch A only and branch B relies on exclusion',()=>{
   const b=roles.C.facts.find(f=>f.id==='c_witness_b');
   assert.match(a.say,/\{D\}/);
   assert.doesNotMatch(b.say,/\{D\}/);
-  assert.ok(roles.D.facts.find(f=>f.id==='d_stage2_b').needs.all.includes('cite:b_studylog'));
+  assert.ok(JSON.stringify(roles.D.facts.find(f=>f.id==='d_stage2_b').needs).includes('cite:b_studylog'));
 });
 
 test('materials are conversation-only, not additional cards; B has savelog',()=>{

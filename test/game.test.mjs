@@ -315,15 +315,51 @@ test('대사에 시트 항목명을 쓰면 추가 모델 호출 없이 대체한
 });
 
 
-test('B 갈래 2단계: 뒷모습 목격 + 식당(증언 또는 영수증) + 자습실 기록 + 빈자리 증언, 저장 기록을 본 뒤에만', () => {
+test('B 갈래 2단계: 뒷모습 목격 + 식당(증언 또는 영수증) + 자습실 기록, 저장 기록을 본 뒤에만', () => {
   const D0 = initialState('B').D;
-  const base = ['cite:c_witness_b', 'cite:b_studylog', 'cite:b_witness'];
+  const base = ['cite:c_witness_b', 'cite:b_studylog'];
   const withLog = { ...D0, unlocked: [...D0.unlocked, 'd_savelog_b', 'd_stage1_b'] };
   for (const lunch of ['cite:a_lunch_b', 'cite:a_receipt_b']) {
     assert.deepEqual(applyJudgement('D', { ...withLog, evidence: [...base, lunch] }, 'd_stage2_b').newly, ['d_stage2_b'], lunch);
   }
   assert.deepEqual(applyJudgement('D', { ...withLog, evidence: base }, 'd_stage2_b').newly, [], '식당 알리바이 근거 없이 불가');
   assert.deepEqual(applyJudgement('D', { ...D0, evidence: [...base, 'cite:a_receipt_b'] }, 'd_stage2_b').newly, [], '저장 기록을 보기 전에는 불가');
+});
+
+test('B 갈래 2단계 대안: 뒷모습 목격 + PowerBank 카드 + USB 접속 기록 (봉경 결정 2026-11-30)', () => {
+  const D0 = initialState('B').D;
+  const withLog = { ...D0, unlocked: [...D0.unlocked, 'd_savelog_b', 'd_stage1_b'] };
+  const alt = ['cite:c_witness_b', 'clue:powerbank', 'clue:usblog'];
+  assert.deepEqual(applyJudgement('D', { ...withLog, evidence: alt }, 'd_stage2_b').newly, ['d_stage2_b'], '알리바이 없이 대안 경로');
+  for (const drop of alt) {
+    const ev = alt.filter(a => a !== drop);
+    assert.deepEqual(applyJudgement('D', { ...withLog, evidence: ev }, 'd_stage2_b').newly, [], drop + ' 없이 불가');
+  }
+  assert.deepEqual(applyJudgement('D', { ...withLog, evidence: ['cite:c_witness_b', 'clue:powerbank', 'cite:b_studylog'] }, 'd_stage2_b').newly, [], '두 경로를 반씩 섞으면 불가');
+  assert.deepEqual(applyJudgement('D', { ...D0, evidence: alt }, 'd_stage2_b').newly, [], '1단계 전에는 불가');
+  // 3단계는 A 갈래처럼 바로가기 속성 + USB 접속 기록 + 목격 증언 (알리바이 증거를 다시 요구하지 않음)
+  const s2 = { ...withLog, unlocked: [...withLog.unlocked, 'd_stage2_b'], evidence: alt };
+  assert.deepEqual(applyJudgement('D', s2, 'd_stage3_b').newly, [], '바로가기 속성 없이 3단계 불가');
+  assert.deepEqual(applyJudgement('D', { ...s2, evidence: [...alt, 'clue:shortcut'] }, 'd_stage3_b').newly, ['d_stage3_b']);
+  // A 갈래 조건은 그대로
+  const A0 = initialState('A').D;
+  assert.deepEqual(applyJudgement('D', { ...A0, unlocked: [...A0.unlocked, 'd_stage1_a'], evidence: ['cite:c_witness_a'] }, 'd_stage2_a').newly, ['d_stage2_a']);
+});
+
+test('B 갈래 대안 경로: 외장하드를 따지며 목격·카드·접속 기록을 함께 내밀면 2단계, 바로가기를 더하면 3단계 (Fixture)', async () => {
+  const cast = { ...allCasts[0], _alibi: 'B' };
+  const state = initialState('B');
+  state.D = { ...state.D, unlocked: [...state.D.unlocked, 'd_savelog_b', 'd_stage1_b'] };
+  const game = { cast, victim: FIXED_VICTIM, state };
+  const witness = { type: 'turn', id: 't1', npc: 'x', reply: '뒷모습을 봤어요.', facts: ['c_witness_b'] };
+  const clue = id => ({ type: 'clue', id, title: id });
+  const s2 = await runQuestion({ model: fixture, game, roleId: 'D', question: '이 사람이 본 장치가 네 PowerBank잖아?',
+    attach: [witness, clue('powerbank'), clue('usblog')], history: [] });
+  assert.equal(s2.status, 'answered');
+  assert.ok(s2.disclosed.includes('d_stage2_b'), s2.disclosed.join());
+  game.state = { ...game.state, D: s2.state };
+  const s3 = await runQuestion({ model: fixture, game, roleId: 'D', question: '이 바로가기는요?', attach: clue('shortcut'), history: [] });
+  assert.ok(s3.disclosed.includes('d_stage3_b'), s3.disclosed.join());
 });
 
 test('해금 조건: 질문에 해당하는 잠긴 증언의 필수 증거와 선행 증언만 확인한다', () => {
