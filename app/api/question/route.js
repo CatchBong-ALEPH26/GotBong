@@ -2,7 +2,6 @@ import { env } from "cloudflare:workers";
 
 import { openD1 } from "../../../lib/server/db-d1.mjs";
 import { characters } from "../../../lib/game/data/characters.mjs";
-import { unsupportedAccusationLines } from "../../../lib/game/data/reactions.mjs";
 import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow, availableFacts } from "../../../lib/game/data/ransomware.mjs";
 import { clues, clueIds } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
@@ -341,7 +340,7 @@ export async function POST(request) {
       tally.unsupportedAccusations = {
         ...accusations,
         [npc]: count === 1
-          ? { count: 2, shownOn: turn.id, line: unsupportedAccusationLines[npc] }
+          ? { count: 2, shownOn: turn.id, line: answer.reactionLine }
           : { count: 1 },
       };
     }
