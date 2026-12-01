@@ -266,16 +266,16 @@ test('근거가 부족한 직접 추궁의 두 번째에 NPC마다 고정 대사
 
   const second = await ask('won', '너가 범인이지');
   const wonLine = '아까부터 왜 자꾸 나라고 몰아가? 짜증나게 하지마.';
-  assert.ok(second.data.turn.reply.startsWith(wonLine + '\n'));
-  assert.doesNotMatch(db.sql.prepare('SELECT reply FROM turns WHERE id = ?').get(second.data.turn.id).reply, /짜증나게 하지마/);
+  assert.equal(second.data.turn.reply, wonLine);
+  assert.equal(db.sql.prepare('SELECT reply FROM turns WHERE id = ?').get(second.data.turn.id).reply, '');
   assert.doesNotMatch((await ask('won', '너가 범인이잖아')).data.turn.reply, /짜증나게 하지마/);
 
   const quote = await ask('kim', '이 말을 들었어?', { type: 'turn', id: second.data.turn.id });
-  assert.ok(quote.data.turn.attach.reply.startsWith(wonLine + '\n'));
+  assert.equal(quote.data.turn.attach.reply, wonLine);
   const partial = await ask('kim', '너가 범인이잖아', { type: 'clue', id: 'usblog' });
   assert.match(partial.data.turn.reply, /^아니, 뭐가 수상한지 말을 하세요\./);
   const snapshot = await request('session');
-  assert.ok(snapshot.data.turns.find(turn => turn.id === second.data.turn.id).reply.startsWith(wonLine + '\n'));
+  assert.equal(snapshot.data.turns.find(turn => turn.id === second.data.turn.id).reply, wonLine);
   assert.equal(snapshot.data.tally, undefined);
 
   const state = JSON.parse(db.sql.prepare('SELECT state FROM games WHERE id = ?').get(jar.game).state);

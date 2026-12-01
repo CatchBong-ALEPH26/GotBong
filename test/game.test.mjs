@@ -584,7 +584,7 @@ test('구조화 출력은 이번 NPC에게 허용한 진술과 검사 대상 ID�
   assert.ok(!checkSchema({ ...result, findings: [{ ...result.findings[0], evidence: ['clue:shortcut'] }] }, judge));
 });
 
-test('근거 부족 추궁에 앞선 횟수에 맞는 대사 지침을 주고 고정 대사는 전달하지 않는다', async () => {
+test('첫 추궁에만 가벼운 반응을 지시하고, 덧붙일 내용이 없으면 고정 대사에서 끝낸다', async () => {
   const cast = { ...allCasts[0], _alibi: 'A' };
   const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
   const ask = (question, reaction) => runQuestion({
@@ -592,8 +592,7 @@ test('근거 부족 추궁에 앞선 횟수에 맞는 대사 지침을 주고 �
     model: (task, request) => {
       assert.equal(task, 'draft');
       assert.equal(request.user.includes('첫 지목이므로'), reaction === 'first');
-      assert.equal(request.user.includes('서버가 캐릭터의 고정 반응 대사를 먼저 표시한다'), reaction === 'fixed');
-      assert.doesNotMatch(request.user, /짜증나게 하지마/);
+      assert.doesNotMatch(request.user, /이미 말한 고정 대사/);
       return fixture(task, request);
     }
   });
@@ -601,12 +600,42 @@ test('근거 부족 추궁에 앞선 횟수에 맞는 대사 지침을 주고 �
   assert.ok((await ask('너가 범인이지', 'first')).unsupportedAccusation);
   assert.ok(!(await ask('그 장치를 네가 꽂았어?', 'first')).unsupportedAccusation);
   game.tally = { unsupportedAccusations: { [cast.D]: { count: 1 } } };
-  assert.ok((await ask('너가 범인이지', 'fixed')).unsupportedAccusation);
-  assert.ok(!(await ask('그 장치를 네가 꽂았어?', 'fixed')).unsupportedAccusation);
+  const fixed = await ask('너가 범인이지');
+  assert.ok(fixed.unsupportedAccusation && fixed.reactionLine);
+  assert.equal(fixed.reply, '');
+  assert.ok(!(await ask('그 장치를 네가 꽂았어?')).unsupportedAccusation);
   game.state.D.evidence = ['clue:shortcut', 'clue:usblog', 'cite:c_witness_a'];
   assert.ok(!(await ask('너가 범인이지')).unsupportedAccusation);
 });
 
+test('고정 대사가 발동하고 인정할 내용이 있으면 원문에 이어서 짧게 말한다', async () => {
+  const cast = { ...allCasts.find(entry => entry.D === 'hwangyc'), _alibi: 'A' };
+  const game = { cast, victim: FIXED_VICTIM, state: initialState('A'), tally: {
+    unsupportedAccusations: { hwangyc: { count: 1 } }
+  } };
+  const fixedLine = '아니, 내가 범인이라는 근거가 뭔데? 아까부터 나라고만 하잖아.';
+  const calls = [];
+  const model = async (task, request) => {
+    calls.push(task);
+    if (task === 'judge') return fixture(task, request);
+    if (task === 'draft') {
+      assert.ok(!request.user.includes(fixedLine));
+      return { value: { status: 'single', kind: 'accuse', directAccusation: true,
+        reply: '아니요, 제가 범인은 아니에요.', emotion: '기본', disclosed: [] }, metric: {} };
+    }
+    assert.ok(request.user.includes(fixedLine));
+    assert.match(request.system.at(-1), /가능하면 한 문장으로 짧게/);
+    return { value: { reply: fixedLine + ' 강사님 PC에 장치를 꽂은 건 맞아.', disclosed: ['d_stage2_a'] }, metric: {} };
+  };
+  const answer = await runQuestion({
+    model, game, roleId: 'D', history: [], question: '이 사람이 봤다는데 강사님 PC에 문제를 일으킨 게 너지?',
+    attach: { type: 'turn', id: 'witness', npc: cast.C, reply: '강사님 자리에서 봤어.', facts: ['c_witness_a'] }
+  });
+  assert.deepEqual(calls, ['judge', 'draft', 'continue_reaction']);
+  assert.equal(answer.reactionLine, fixedLine);
+  assert.equal(answer.reply, '강사님 PC에 장치를 꽂은 건 맞아.');
+  assert.deepEqual(answer.disclosed, ['d_stage2_a']);
+});
 
 test('동기 채점: 규칙과 기준 동기는 system(정적), 답안만 user(동적)', async () => {
   const { gradeMotive } = await import('../lib/ai/pipeline.mjs');
