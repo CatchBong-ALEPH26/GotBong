@@ -248,6 +248,43 @@ test('증언 속 자료·대화 단서: 갈래별 영수증, 멘토링 독백, �
   }
 });
 
+test('근거가 부족한 직접 추궁의 두 번째에 NPC마다 고정 대사를 한 번 표시한다', async t => {
+  const { db, request, ask, fixCast, jar } = start(t);
+  await request('session');
+  fixCast();
+  await request('investigate', { spot: 'pc-devices' });
+  const readCounts = () => JSON.parse(db.sql.prepare('SELECT tally FROM games WHERE id = ?').get(jar.game).tally).unsupportedAccusations;
+
+  const first = { npc: 'won', question: '너가 범인이지', requestId: 'accusation-first' };
+  const firstReply = await request('question', first);
+  assert.doesNotMatch(firstReply.data.turn.reply, /짜증나게 하지마/);
+  const replay = await request('question', first);
+  assert.equal(replay.data.turn.id, firstReply.data.turn.id);
+  await ask('won', '그 장치를 네가 꽂았어?');
+  await ask('kim', '네가 범인이지?');
+  assert.deepEqual(readCounts(), { won: { count: 1 }, kim: { count: 1 } });
+
+  const second = await ask('won', '너가 범인이지');
+  const wonLine = '아까부터 왜 자꾸 나라고 몰아가? 짜증나게 하지마.';
+  assert.ok(second.data.turn.reply.startsWith(wonLine + '\n'));
+  assert.doesNotMatch(db.sql.prepare('SELECT reply FROM turns WHERE id = ?').get(second.data.turn.id).reply, /짜증나게 하지마/);
+  assert.doesNotMatch((await ask('won', '너가 범인이잖아')).data.turn.reply, /짜증나게 하지마/);
+
+  const quote = await ask('kim', '이 말을 들었어?', { type: 'turn', id: second.data.turn.id });
+  assert.ok(quote.data.turn.attach.reply.startsWith(wonLine + '\n'));
+  const partial = await ask('kim', '너가 범인이잖아', { type: 'clue', id: 'usblog' });
+  assert.match(partial.data.turn.reply, /^아니, 뭐가 수상한지 말을 하세요\./);
+  const snapshot = await request('session');
+  assert.ok(snapshot.data.turns.find(turn => turn.id === second.data.turn.id).reply.startsWith(wonLine + '\n'));
+  assert.equal(snapshot.data.tally, undefined);
+
+  const state = JSON.parse(db.sql.prepare('SELECT state FROM games WHERE id = ?').get(jar.game).state);
+  state.D.evidence = ['clue:shortcut', 'clue:usblog', 'cite:c_witness_a'];
+  db.sql.prepare('UPDATE games SET state = ? WHERE id = ?').run(JSON.stringify(state), jar.game);
+  await ask('hwanggh', '네가 범인이지?');
+  assert.equal(readCounts().hwanggh, undefined, '이미 D에게 제시한 근거로 범행을 입증할 수 있다');
+});
+
 test('보조배터리: 범인만 있다고 답하며 카드를 주고, 한 번만 기록되며, 얻은 뒤에만 내밀 수 있다', async t => {
   for (const alibi of ['A', 'B']) {
     const { db, request, ask, fixCast, jar } = start(t);
