@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 
 import { openD1 } from "../../../lib/server/db-d1.mjs";
 import { characters } from "../../../lib/game/data/characters.mjs";
+import { unsupportedAccusationLines } from "../../../lib/game/data/reactions.mjs";
 import { getMaterial, FIXED_VICTIM, accessLog, accessRowOf, accessRow, availableFacts } from "../../../lib/game/data/ransomware.mjs";
 import { clues, clueIds } from "../../../lib/game/data/case.mjs";
 import { fill } from "../../../lib/game/josa.mjs";
@@ -334,10 +335,21 @@ export async function POST(request) {
       gained,
     };
 
+    const accusations = tally.unsupportedAccusations ?? {};
+    const count = accusations[npc]?.count ?? 0;
+    if (answer.unsupportedAccusation && count < 2) {
+      tally.unsupportedAccusations = {
+        ...accusations,
+        [npc]: count === 1
+          ? { count: 2, shownOn: turn.id, line: unsupportedAccusationLines[npc] }
+          : { count: 1 },
+      };
+    }
+
     // 받아들인 질문 한 회를 차감한다.
     const response = {
       status: "accepted",
-      turn: publicTurn(turn),
+      turn: publicTurn(turn, tally),
       remaining,
       used: charge.used,
       ...(thought ? { thought } : {}),
