@@ -219,12 +219,15 @@ test('증언 속 자료·대화 단서: 갈래별 영수증, 멘토링 독백, �
     assert.equal(/추가 주문/.test(a0.data.turn.material.text), alibi === 'A', alibi + ' 갈래 영수증 내용');
     assert.equal((await ask('kim', '1시쯤 식당에 누구랑 있었어요?')).data.turn.material, undefined, '같은 자료는 다시 띄우지 않는다');
 
-    const mentoringQuestion = '어제 멘토링 어땠어요?';
     assert.equal((await ask('hwanggh', '점심에 뭐 했어요?')).data.thought, undefined);
-    const mentoring = await ask('hwanggh', mentoringQuestion);
+    const state = JSON.parse(db.sql.prepare('SELECT state FROM games WHERE id = ?').get(jar.game).state);
+    state.D.unlocked.push('d_stage3_' + alibi.toLowerCase());
+    db.sql.prepare('UPDATE games SET state = ? WHERE id = ?').run(JSON.stringify(state), jar.game);
+    const mentoring = await ask('hwanggh', '강사님이랑 무슨 일 있었어?');
     assert.match(mentoring.data.turn.reply, /더 하고 싶지 않아/);
+    assert.doesNotMatch(mentoring.data.turn.reply, /PowerBank|바로가기/);
     assert.equal(mentoring.data.thought, '멘토링 얘기를 피하는 게 수상하다. 같은 날 멘토링을 받은 다른 사람에게도 그날 분위기를 물어보자.');
-    assert.equal((await ask('hwanggh', mentoringQuestion)).data.thought, undefined, '한 게임에 한 번만 독백을 표시한다');
+    assert.equal((await ask('hwanggh', '어제 멘토링 어땠어요?')).data.thought, undefined, '한 게임에 한 번만 독백을 표시한다');
     assert.equal((await ask('kim', '어제 주고받은 메시지 보여 줄 수 있어?')).data.turn.gained, undefined, '메시지 얘기를 먼저 들어야 한다');
     const hinted = await ask('kim', '어제 멘토링 때 분위기는 어땠어요?');
     assert.match(hinted.data.turn.reply, /메시지도 좀 주고받/);
