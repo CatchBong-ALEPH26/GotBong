@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { play } from "@/lib/audio/sound";
 
 export const splitSentences = (text: string) => text.split(/(?<=[.!?…])\s+/).filter(Boolean);
@@ -39,14 +39,29 @@ export function PinnableText(props: { text: string; animate: boolean; isPinned: 
       </p>
     );
   return (
-    <p className="say lines">
+    <p className="say">
       {splitSentences(text).map((s, i) => {
         const on = isPinned(s);
         return (
-          <button key={i} className={`sentence ${on ? "pinned" : ""}`} onClick={() => onPin(s)} aria-pressed={on} title={on ? "수첩에 적었음 · 다시 누르면 지운다" : "눌러서 수첩에 적기"}>
-            {s}
-            {on && <span className="pin-mark" aria-hidden="true">✎</span>}
-          </button>
+          <Fragment key={i}>
+            {i > 0 && " "}
+            <span
+              className={`sentence ${on ? "pinned" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={on}
+              title={on ? "수첩에 적었음 · 다시 누르면 지운다" : "눌러서 수첩에 적기"}
+              onClick={() => onPin(s)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                if (!event.repeat) onPin(s);
+              }}
+            >
+              {s}
+              {on && <span className="pin-mark" aria-hidden="true">✎</span>}
+            </span>
+          </Fragment>
         );
       })}
       {animate && <span className="sr-only" aria-live="polite">{text}</span>}

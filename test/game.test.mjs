@@ -584,26 +584,27 @@ test('구조화 출력은 이번 NPC에게 허용한 진술과 검사 대상 ID�
   assert.ok(!checkSchema({ ...result, findings: [{ ...result.findings[0], evidence: ['clue:shortcut'] }] }, judge));
 });
 
-test('첫 근거 부족 추궁에서만 대사 AI에 가벼운 반응을 지시한다', async () => {
+test('근거 부족 추궁에 앞선 횟수에 맞는 대사 지침을 주고 고정 대사는 전달하지 않는다', async () => {
   const cast = { ...allCasts[0], _alibi: 'A' };
   const game = { cast, victim: FIXED_VICTIM, state: initialState('A') };
-  const ask = (question, showReaction) => runQuestion({
+  const ask = (question, reaction) => runQuestion({
     game, roleId: 'D', question, history: [],
     model: (task, request) => {
       assert.equal(task, 'draft');
-      assert.equal(request.user.includes('[이번 질문의 반응]'), showReaction);
+      assert.equal(request.user.includes('첫 지목이므로'), reaction === 'first');
+      assert.equal(request.user.includes('서버가 캐릭터의 고정 반응 대사를 먼저 표시한다'), reaction === 'fixed');
       assert.doesNotMatch(request.user, /짜증나게 하지마/);
       return fixture(task, request);
     }
   });
 
-  assert.ok((await ask('너가 범인이지', true)).unsupportedAccusation);
-  assert.ok(!(await ask('그 장치를 네가 꽂았어?', true)).unsupportedAccusation);
+  assert.ok((await ask('너가 범인이지', 'first')).unsupportedAccusation);
+  assert.ok(!(await ask('그 장치를 네가 꽂았어?', 'first')).unsupportedAccusation);
   game.tally = { unsupportedAccusations: { [cast.D]: { count: 1 } } };
-  assert.ok((await ask('너가 범인이지', false)).unsupportedAccusation);
-  game.tally = {};
+  assert.ok((await ask('너가 범인이지', 'fixed')).unsupportedAccusation);
+  assert.ok(!(await ask('그 장치를 네가 꽂았어?', 'fixed')).unsupportedAccusation);
   game.state.D.evidence = ['clue:shortcut', 'clue:usblog', 'cite:c_witness_a'];
-  assert.ok(!(await ask('너가 범인이지', false)).unsupportedAccusation);
+  assert.ok(!(await ask('너가 범인이지')).unsupportedAccusation);
 });
 
 
