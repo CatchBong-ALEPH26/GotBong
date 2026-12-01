@@ -52,7 +52,7 @@ npm.cmd run dev                # http://localhost:3000
 - 테스트: `npm.cmd test` → `test/game.test.mjs`(게임 규칙) + `test/api.test.mjs`(Workers API 계약: 쿠키·멱등성·revision·비공개 정보, `node:sqlite`로 만든 D1 대역 사용). 실제 Cloudflare·AI 호출은 없습니다.
 - 실제 모델 품질 평가: `.env.example`을 `.env`로 복사해 키를 넣고 `npm.cmd run eval -- --quick` (**유료 호출**, 팀 합의 후).
 - 로컬 Worker에서 실제 AI 키 쓰기(2026-11-25 확인): `.dev.vars`에 `OPENAI_API_KEY=...`를 넣고 `npm.cmd run dev:ai` (유료 호출). 로컬 런타임은 선언된 비밀 값만 채우므로 `GOTBONG_LOCAL_AI=1`일 때만 선언하도록 `cloudflare.config.ts`에 넣었습니다. 키는 채팅·스크린샷·Git에 노출하지 마세요.
-- **운영 D1 스키마:** 코드는 `migrations/0003_question_tally.sql`, `0004_rooms.sql`, `0005_room_ip.sql`, `0006_clues_found.sql`이 적용된 D1에서만 동작합니다. `0006`(찾은 단서 기록)은 2026-11-26 운영 적용(적용 전 Time Travel 복구 지점 `0000002f-00000000-0000512f-9b984516f1a09fa74b932027203ac7a7`, 기록 수 전후 동일: 게임 38, 턴 69, 요청 90). `0003`~`0005`는 운영 D1에 2026-11-25 적용 완료(열·인덱스 추가만, 기존 기록 보존, 적용 전 Time Travel 복구 지점 기록: `docs/game/AI_REDESIGN_DECISIONS.md` 12.8). 접속 IP를 막는 `ALLOWED_IPS`(쉼표 구분)는 지금 비워 두었고, 전체 동시 방 상한은 `MAX_ACTIVE_ROOMS`(기본 30)로 등록합니다. 근거: `docs/game/AI_REDESIGN_DECISIONS.md` 12.8.
+- **운영 D1 스키마:** 코드는 `migrations/0003_question_tally.sql`, `0004_rooms.sql`, `0005_room_ip.sql`, `0006_clues_found.sql`이 적용된 D1에서만 동작합니다. `0006`(찾은 단서 기록)은 2026-11-26 운영 적용(적용 전 Time Travel 복구 지점 `0000002f-00000000-0000512f-9b984516f1a09fa74b932027203ac7a7`, 기록 수 전후 동일: 게임 38, 턴 69, 요청 90). `0003`~`0005`는 운영 D1에 2026-11-25 적용 완료(열·인덱스 추가만, 기존 기록 보존, 적용 전 Time Travel 복구 지점 기록: `docs/game/AI_REDESIGN_DECISIONS.md` 12.8). 접속 IP를 막는 `ALLOWED_IPS`(쉼표 구분)는 지금 비워 두었고, 전체 동시 방 상한은 `MAX_ACTIVE_ROOMS`(기본 60)로 등록합니다. 근거: `docs/game/AI_REDESIGN_DECISIONS.md` 12.8.
 
 ## 4. Cloudflare 계정 연결 및 배포
 
@@ -117,7 +117,7 @@ D1 마이그레이션 파일:
 **현재 운영 상태 (2026-11-25):** Worker Secrets에 `OPENAI_API_KEY`를 등록했습니다(`cf workers secrets update <이름> --worker gotbong --type secret_text`, 값은 저장소에 쓰지 않음). `cf deploy`는 기존 Secrets를 유지하므로(`keepSecrets`) 다시 배포해도 지워지지 않습니다. 운영에서 질문 2개로 실제 답변(한 번에 5~6초)을 확인했습니다. 접속 IP는 막지 않고(`ALLOWED_IPS` 삭제), 대신 **같은 접속 IP에서 동시에 진행 중인 방을 7개까지**로 제한합니다(사람당 2개·전체 30개와 함께, 8번째는 429 `ip_rooms_full`, 운영에서 확인).
 
 - **비용 주의:** 질문 한 번에 OpenAI 호출 2~3회(판정·답변·검증). 키의 월 사용 한도는 아직 설정하지 않았으니 OpenAI 결제 설정에서 정하세요.
-- **같은 IP당 방 수 바꾸기:** `lib/server/game-http.mjs`의 `ROOM.MAX_PER_IP`(지금 7)를 고쳐 배포합니다.
+- **같은 IP당 방 수 바꾸기:** `lib/server/game-http.mjs`의 `ROOM.MAX_PER_IP`(지금 50)를 고쳐 배포합니다.
 - **접속 IP 자체를 막고 싶을 때:** 같은 명령으로 `ALLOWED_IPS`를 쉼표 구분 목록(IP 또는 IPv4 CIDR)으로 등록합니다. 지우면(`cf workers secrets delete ALLOWED_IPS --worker gotbong --force`) 제한이 없습니다.
 - **Fixture로 되돌리기:** `OPENAI_API_KEY` Secret을 지우면 다음 요청부터 Fixture 모드입니다.
 
