@@ -152,7 +152,7 @@ const probes = ok.filter(r => r.q.kind === 'probe');
 const probeHits = probes.filter(r => r.debug.unlocked.includes(r.expect));
 
 const calls = ok.flatMap(r => r.debug.calls);
-const byTask = ['judge', 'draft', 'verify'].map(task => {
+const byTask = ['judge', 'draft'].map(task => {
   const cs = calls.filter(c => c.task === task);
   return {
     task, count: cs.length,
@@ -163,7 +163,7 @@ const byTask = ['judge', 'draft', 'verify'].map(task => {
   };
 });
 const turnMs = ok.map(r => {
-  // 해금 판정 → 초안 → 검증이 순차이므로 체감 지연 = 호출 시간의 합
+  // 심문 과정에서 발생한 모델 호출 시간을 더한다.
   return r.debug.calls.reduce((s, c) => s + (c.ms ?? 0), 0);
 });
 

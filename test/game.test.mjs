@@ -299,13 +299,13 @@ test('질문 처리: 빈 답이나 너무 긴 답은 NPC의 안전한 대사로 
   const { initialState } = await import('../lib/game/game.mjs');
   const game = { cast: { A: 'kim', B: 'hwangyc', C: 'won', D: 'hwanggh' }, victim: '곽도현', state: initialState() };
   for (const reply of ['', 'x'.repeat(1300)]) {
-    const model = async task => ({
-      value: task === 'judge' ? JUDGED('case')
-        : task === 'draft' ? { reply, emotion: '기본' }
-        : { pass: true, reason: '', disclosed: [] },
-      metric: {}
-    });
+    const calls = [];
+    const model = async task => {
+      calls.push(task);
+      return { value: { reply, emotion: '기본' }, metric: {} };
+    };
     const r = await runQuestion({ model, game, roleId: 'A', question: '어디 계셨어요?', attach: null, history: [] });
+    assert.deepEqual(calls, ['draft']);
     assert.equal(r.pass, true);
     assert.equal(r.debug.fallback, true);
     assert.equal(r.reply, "그건 잘 모르겠어.");
